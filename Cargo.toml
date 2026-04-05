@@ -1,0 +1,32 @@
+[package]
+name = "ergomate-cli"
+version = "0.1.0"
+edition = "2021"
+description = "CLI tool to control AOKE Bluetooth desks"
+license = "MIT"
+authors = ["Piotr Czirnia"]
+
+# See https://doc.rust-lang.org/cargo/reference/manifest.html for keys and their definitions
+
+[[bin]]
+name = "ergomate"
+path = "src/main.rs"
+
+[dependencies]
+# CLI argument parsing
+clap = { version = "4", features = ["derive"] }
+# Bluetooth Low Energy
+btleplug = "0.11"
+# Async runtime
+tokio = { version = "1", features = ["full"] }
+# Serialization / deserialization (for config and protocol frames)
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Human-readable error handling
+anyhow = "1"
+# Logging
+log = "0.4"
+env_logger = "0.11"
+
+uuid = "1"
+
