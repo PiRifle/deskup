@@ -1,0 +1,28 @@
+# ── Rust ──────────────────────────────────────────────────────────────────────
+/target/
+Cargo.lock
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+.env
+.ipynb_checkpoints/
+
+# ── Captures ──────────────────────────────────────────────────────────────────
+# Raw HCI snoop logs can be large — keep out of git.
+# Add specific files when you want to share a sanitised capture.
+captures/*.log
+captures/*.pcap
+captures/*.pcapng
+captures/*.csv
+
+# ── IDE ───────────────────────────────────────────────────────────────────────
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+.DS_Store

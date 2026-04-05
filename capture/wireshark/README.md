@@ -1,0 +1,50 @@
+# Wireshark Capture Guide
+
+This directory contains notes for analysing Bluetooth HCI captures in Wireshark.
+
+## Opening an HCI snoop log
+
+```bash
+wireshark captures/<session>.log
+```
+
+## Essential display filters
+
+| Purpose                          | Filter expression                         |
+|----------------------------------|-------------------------------------------|
+| All BLE ATT traffic              | `att`                                     |
+| Write commands only              | `att.opcode == 0x52 or att.opcode == 0x12` |
+| Handle Value Notifications       | `att.opcode == 0x1b`                      |
+| Traffic to/from the desk         | `bluetooth.dst == AA:BB:CC:DD:EE:FF`      |
+| Exclude scan/advertisement noise | `btle.advertising_header == 0`            |
+
+Replace `AA:BB:CC:DD:EE:FF` with the desk's actual MAC address.
+
+## Recommended Wireshark workflow
+
+1. Open the `.log` file.
+2. Apply the `att` filter to hide non-ATT packets.
+3. In **Bluetooth > Devices**, locate the desk by name (e.g. "AOKE").
+4. Right-click the desk → **Prepare a Filter** → use as display filter.
+5. Sort by **Time** to see the chronological command sequence.
+6. For each distinct action you performed with the companion app, identify
+   the corresponding Write packet(s).
+7. Note the handle and value for each packet in `docs/protocol.md`.
+
+## Exporting ATT packets as CSV
+
+1. Apply your filter (e.g. `att && bluetooth.dst == AA:BB:CC:DD:EE:FF`).
+2. **File → Export Packet Dissections → As CSV…**
+3. Select **Packet details**: *All expanded*, then save to
+   `captures/<session>_att.csv`.
+4. Load the CSV in `notebooks/01_capture_analysis.ipynb`.
+
+## Key GATT attributes to look for
+
+| Handle | Expected characteristic     | Notes                  |
+|--------|-----------------------------|------------------------|
+| TODO   | Write (commands → desk)     | Look for Write Cmd     |
+| TODO   | Notify (desk → host)        | Look for Handle Value Notification |
+
+Fill in the handles once discovered and transfer the UUIDs to
+`src/bluetooth/mod.rs`.
