@@ -37,39 +37,75 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
         .await
         .context("Failed to list BLE adapters")?;
 
-    let adapter = adapters
-        .into_iter()
-        .next()
-        .context("No Bluetooth adapter found")?;
+    if adapters.is_empty() {
+        return Err(anyhow::anyhow!("No Bluetooth adapters found"));
+    }
+
+    let adapter = adapters.into_iter().next().unwrap();
 
     info!("Scanning for BLE devices (filter: {:?})…", name_filter);
+    
+    // Start scan
     adapter
         .start_scan(ScanFilter::default())
         .await
         .context("Failed to start BLE scan")?;
 
-    // Scan for 5 seconds to give devices time to advertise
-    time::sleep(Duration::from_secs(5)).await;
+    info!("Scan started, discovering devices...");
+    
+    // Scan for 6 seconds to give devices time to advertise
+    // We check devices as they appear
+    let scan_duration = Duration::from_secs(6);
+    let check_interval = Duration::from_millis(500);
+    let mut last_count = 0;
+    let start = time::Instant::now();
+    
+    while start.elapsed() < scan_duration {
+        let peripherals = adapter
+            .peripherals()
+            .await
+            .context("Failed to list peripherals")?;
+        
+        let new_count = peripherals.len();
+        if new_count > last_count {
+            debug!("Discovered {} device(s) so far", new_count);
+            last_count = new_count;
+        }
+        
+        time::sleep(check_interval).await;
+    }
 
+    info!("Scan window closed, collecting final peripheral list...");
     let peripherals = adapter
         .peripherals()
         .await
         .context("Failed to list peripherals")?;
 
+    info!("Found {} total peripherals during scan", peripherals.len());
+
+    // Stop scan to free adapter
+    let _ = adapter.stop_scan().await;
+
     let mut matches = Vec::new();
     
+    if peripherals.is_empty() {
+        info!("No peripherals found during scan");
+        return Ok(matches);
+    }
+
     // Validate all devices concurrently with timeout
     let mut validation_futures = Vec::new();
     for p in peripherals {
         validation_futures.push(async move {
             if let Some(props) = p.properties().await.ok().flatten() {
                 let name = props.local_name.unwrap_or_default();
-                debug!("Found device: {}", name);
+                debug!("Found device: {} ({})", name, props.address);
                 
                 // Apply user name filter if provided
                 if !name_filter.is_empty()
                     && !name.to_lowercase().contains(&name_filter.to_lowercase())
                 {
+                    debug!("Device '{}' filtered out by name filter", name);
                     return None;
                 }
 
@@ -82,11 +118,13 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                     return None;
                 }
 
+                info!("Device '{}' matches desk pattern, validating...", name);
+
                 // For desk-pattern devices, validate with connection + GATT check
-                // 2-second timeout prevents hanging on unresponsive devices
-                match time::timeout(Duration::from_secs(2), is_desk_device(&p)).await {
+                // 5-second timeout allows time for connection and service discovery
+                match time::timeout(Duration::from_secs(5), is_desk_device(&p)).await {
                     Ok(Ok(true)) => {
-                        debug!("Device '{}' validated as desk", name);
+                        info!("✓ Device '{}' validated as desk", name);
                         Some((p, name))
                     }
                     Ok(Ok(false)) => {
@@ -121,10 +159,15 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
 
 /// Check if a peripheral is an AOKE desk by validating it has the required characteristics.
 async fn is_desk_device(p: &Peripheral) -> Result<bool> {
-    p.connect().await?;
-    p.discover_services().await?;
+    debug!("Attempting to connect to device...");
+    p.connect().await.context("Failed to connect")?;
+    debug!("Connected, discovering services...");
+    
+    p.discover_services().await.context("Failed to discover services")?;
+    debug!("Services discovered");
     
     let has_desk_chars = has_desk_characteristics(p);
+    debug!("Desk characteristics check: {}", has_desk_chars);
     
     // Disconnect 
     let _ = p.disconnect().await;
