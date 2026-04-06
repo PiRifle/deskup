@@ -1,0 +1,2 @@
+# Raw HCI snoop logs go here (git-ignored, see .gitignore).
+# Named as: <session_name>.log
