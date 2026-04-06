@@ -76,7 +76,7 @@ pub async fn go(device: &str, n: u8) -> Result<()> {
 
     println!("Recalling preset {} ({:.1} cm)…", n, cm);
     let service = DeskService::connect(device).await?;
-    let final_height = service.set_height(cm).await?;
+    let final_height = service.set_height(cm, |_| {}).await?;
     println!("Desk reached {:.1} cm.", final_height);
     service.disconnect().await
 }

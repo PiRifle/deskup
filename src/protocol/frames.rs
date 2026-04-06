@@ -13,9 +13,16 @@
 //!
 //! `checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]`
 
-// ---------------------------------------------------------------------------
-// Movement frame builders — 7 bytes each
-// ---------------------------------------------------------------------------
+/// Trait for BLE frames that carry an XOR checksum.
+///
+/// Implementors call [`Self::checksum`] inside their `build` method to fill
+/// in the checksum byte before returning the wire-format byte slice.
+pub trait XorChecksum {
+    /// XOR all bytes in `payload` together to produce the frame checksum.
+    fn checksum(payload: &[u8]) -> u8 {
+        payload.iter().fold(0u8, |acc, &b| acc ^ b)
+    }
+}
 
 /// Stop desk movement immediately.
 ///
@@ -35,6 +42,7 @@ impl StopFrame {
 pub struct MoveUpFrame;
 
 impl MoveUpFrame {
+    #[allow(dead_code)]
     pub fn build(self) -> [u8; 7] {
         [0xa5, 0x00, 0x40, 0xbf, 0xff, 0x00, 0xff]
     }
@@ -47,20 +55,17 @@ impl MoveUpFrame {
 pub struct MoveDownFrame;
 
 impl MoveDownFrame {
+    #[allow(dead_code)]
     pub fn build(self) -> [u8; 7] {
         [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff]
     }
 }
 
-// ---------------------------------------------------------------------------
-// Absolute height frame builder — 9 bytes
-// ---------------------------------------------------------------------------
-
 /// Builder for a set-absolute-height BLE frame.
 ///
 /// Format: `a6 a8 01 [HH HH] 00 00 [CS] ff`
 /// where `[HH HH]` is the height in mm as big-endian `u16`, and
-/// `[CS] = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]`.
+/// `[CS]` is computed via [`XorChecksum::checksum`] over `bytes[2..=6]`.
 ///
 /// The desk enforces its own physical limits and auto-clamps values outside
 /// that range. The exact limits may vary by desk model.
@@ -80,14 +85,12 @@ impl SetHeightFrame {
         let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
         cmd[3] = (height_mm >> 8) as u8;
         cmd[4] = (height_mm & 0xff) as u8;
-        cmd[7] = cmd[2] ^ cmd[3] ^ cmd[4] ^ cmd[5] ^ cmd[6];
+        cmd[7] = Self::checksum(&cmd[2..=6]);
         cmd
     }
 }
 
-// ---------------------------------------------------------------------------
-// Height notification parsing
-// ---------------------------------------------------------------------------
+impl XorChecksum for SetHeightFrame {}
 
 /// Parse a height notification sent by the desk.
 ///
@@ -101,10 +104,6 @@ pub fn parse_height_notification(data: &[u8]) -> Option<f32> {
     let height_mm: u16 = s.parse().ok()?;
     Some(height_mm as f32 / 10.0)
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 #[cfg(test)]
 mod tests {
@@ -177,6 +176,12 @@ mod tests {
             SetHeightFrame::new(130.0).build(),
             [0xa6, 0xa8, 0x01, 0x05, 0x14, 0x00, 0x00, 0x10, 0xff]
         );
+    }
+
+    #[test]
+    fn xor_checksum_trait() {
+        // bytes[2..=6] for the 90cm packet: 01 03 84 00 00 -> XOR -> 86
+        assert_eq!(SetHeightFrame::checksum(&[0x01, 0x03, 0x84, 0x00, 0x00]), 0x86);
     }
 
     #[test]

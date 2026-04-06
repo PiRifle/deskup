@@ -75,8 +75,11 @@ impl DeskService {
     /// are missed), then waits until the desk reports a height within
     /// [`TOLERANCE_CM`] of the target or until [`MOVE_TIMEOUT_SECS`] elapses.
     ///
+    /// `on_progress` is called with the current height (in cm) on every
+    /// notification received during the move. Pass `|_| {}` for no-op.
+    ///
     /// Returns the last reported height.
-    pub async fn set_height(&self, cm: f32) -> Result<f32> {
+    pub async fn set_height(&self, cm: f32, on_progress: impl Fn(f32) + Send) -> Result<f32> {
         self.peripheral.subscribe(&self.notify_char).await?;
         let mut notifications = self.peripheral.notifications().await?;
 
@@ -95,6 +98,7 @@ impl DeskService {
                 }
                 if let Some(height) = frames::parse_height_notification(&n.value) {
                     info!("Height: {:.1} cm", height);
+                    on_progress(height);
                     if (height - cm).abs() <= TOLERANCE_CM {
                         return height;
                     }

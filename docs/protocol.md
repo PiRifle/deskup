@@ -323,20 +323,8 @@ let cmd = [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff];
 
 **Set Height:**
 ```rust
-fn set_height_cmd(height_cm: f32) -> [u8; 9] {
-    let height_mm = (height_cm * 10.0).round() as u16;
-    
-    let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
-    
-    // Set height bytes (big-endian)
-    cmd[3] = (height_mm >> 8) as u8;
-    cmd[4] = (height_mm & 0xff) as u8;
-    
-    // Calculate checksum: XOR of bytes[2..=6]
-    cmd[7] = cmd[2] ^ cmd[3] ^ cmd[4] ^ cmd[5] ^ cmd[6];
-    
-    cmd
-}
+// Build the 9-byte command using the SetHeightFrame builder:
+let bytes: [u8; 9] = SetHeightFrame::new(90.0).build();
 ```
 
 ### Notification Parsing
