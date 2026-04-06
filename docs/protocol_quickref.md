@@ -47,17 +47,30 @@ Observed range on this desk: 65.0cm–130.0cm (may vary by model).
 
 ## Implementation
 ```rust
-fn create_height_cmd(height_cm: f32) -> [u8; 9] {
-    let height_mm = (height_cm * 10.0).round() as u16;
-    
-    let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
-    cmd[3] = (height_mm >> 8) as u8;
-    cmd[4] = (height_mm & 0xff) as u8;
-    
-    cmd[7] = cmd[2] ^ cmd[3] ^ cmd[4] ^ cmd[5] ^ cmd[6];
-    
-    cmd
+// XorChecksum trait — computes the frame checksum via XOR over a byte slice.
+pub trait XorChecksum {
+    fn checksum(payload: &[u8]) -> u8 {
+        payload.iter().fold(0u8, |acc, &b| acc ^ b)
+    }
 }
+
+// SetHeightFrame builder — constructs the 9-byte set-height command.
+pub struct SetHeightFrame { height_cm: f32 }
+
+impl SetHeightFrame {
+    pub fn new(height_cm: f32) -> Self { Self { height_cm } }
+
+    pub fn build(self) -> [u8; 9] {
+        let height_mm = (self.height_cm * 10.0).round() as u16;
+        let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
+        cmd[3] = (height_mm >> 8) as u8;
+        cmd[4] = (height_mm & 0xff) as u8;
+        cmd[7] = Self::checksum(&cmd[2..=6]);
+        cmd
+    }
+}
+
+impl XorChecksum for SetHeightFrame {}
 
 fn parse_height(notification: &[u8; 4]) -> f32 {
     let s = std::str::from_utf8(notification).unwrap();

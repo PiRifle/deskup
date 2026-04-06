@@ -31,4 +31,6 @@ env_logger = "0.11"
 uuid = "1"
 # Async stream utilities (StreamExt for BLE notification streams)
 futures = "0.3"
+# Progress bar and spinner for CLI feedback
+indicatif = "0.18"
 
