@@ -1,7 +1,7 @@
 //! BLE adapter management and device discovery.
 
 use anyhow::{Context, Result};
-use btleplug::api::{Central, CharPropFlags, Manager as _, Peripheral as _, ScanFilter};
+use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter};
 use btleplug::platform::{Manager, Peripheral};
 use log::{debug, info};
 use std::time::Duration;
@@ -102,6 +102,36 @@ pub async fn disconnect(peripheral: &Peripheral) -> Result<()> {
     Ok(())
 }
 
+/// CCCD (Client Characteristic Configuration Descriptor) UUID — enables notifications.
+const CCCD_UUID: &str = "00002902-0000-1000-8000-00805f9b34fb";
+
+/// Enable notifications on the notify characteristic by writing to its CCCD descriptor.
+pub async fn enable_notifications(
+    peripheral: &Peripheral,
+    characteristic: &btleplug::api::Characteristic,
+) -> Result<()> {
+    // Find the CCCD descriptor
+    let cccd = characteristic
+        .descriptors
+        .iter()
+        .find(|d| d.uuid.to_string() == CCCD_UUID)
+        .with_context(|| {
+            format!(
+                "CCCD descriptor (0x2902) not found for characteristic {}",
+                characteristic.uuid
+            )
+        })?;
+
+    debug!("Enabling notifications via CCCD descriptor");
+    // Write 0x01 0x00 to CCCD to enable notifications
+    peripheral
+        .write_descriptor(cccd, &[0x01, 0x00])
+        .await
+        .context("Failed to enable notifications via CCCD")?;
+
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Characteristic helpers
 // ---------------------------------------------------------------------------
@@ -128,18 +158,6 @@ pub fn write_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Ch
 
 /// Return the notify characteristic (`0xff02`).
 pub fn notify_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Characteristic> {
-    let char = find_characteristic(peripheral, NOTIFY_CHAR_UUID)?;
-    debug!(
-        "Notify characteristic properties: {:?}",
-        char.properties
-    );
-    if !char.properties.contains(CharPropFlags::NOTIFY) {
-        debug!(
-            "Characteristic {} does not report NOTIFY property; attempting to subscribe anyway \
-             (device may not advertise capability)",
-            NOTIFY_CHAR_UUID
-        );
-    }
-    Ok(char)
+    find_characteristic(peripheral, NOTIFY_CHAR_UUID)
 }
 
