@@ -11,30 +11,30 @@ Control AOKE Bluetooth desks from the command line.
 
 ```
 ergomate-cli/
-├── src/                        # Rust CLI source
-│   ├── main.rs                 # Entry point, CLI argument parsing (clap)
-│   ├── bluetooth/              # BLE adapter management & device discovery
-│   ├── protocol/               # Frame encoding / decoding
+├── src/
+│   ├── main.rs                 # Entry point, CLI parsing
+│   ├── bluetooth/              # BLE adapter & device discovery
+│   ├── protocol/
 │   │   └── frames.rs           # Frame structs, command IDs, checksum
-│   └── command/                # High-level desk commands
+│   └── command/
 │       ├── scan.rs             # List nearby BLE devices
 │       ├── height.rs           # Set desk height
 │       ├── preset.rs           # Recall a saved preset
 │       ├── stop.rs             # Stop movement
 │       └── status.rs           # Query current height
-├── notebooks/                  # Python Jupyter notebooks
+├── notebooks/
 │   ├── 01_capture_analysis.ipynb  # Analyse HCI captures
 │   └── requirements.txt
 ├── capture/
-│   ├── adb/                    # ADB scripts for Android HCI logging
+│   ├── adb/
 │   │   ├── start_capture.sh
 │   │   └── stop_capture.sh
-│   └── wireshark/              # Wireshark notes & filters
+│   └── wireshark/
 │       └── README.md
 ├── captures/                   # Raw HCI snoop logs (git-ignored)
 ├── docs/
-│   ├── protocol.md             # BLE protocol documentation (fill in)
-│   └── reverse_engineering.md  # Step-by-step RE workflow
+│   ├── protocol.md
+│   └── reverse_engineering.md
 └── Cargo.toml
 ```
 
