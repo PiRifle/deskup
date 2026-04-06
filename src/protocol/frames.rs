@@ -1,188 +1,113 @@
-//! BLE frame structures for the desk protocol.
+//! BLE frame encoding and decoding for the AOKE desk protocol.
 //!
-//! # TODO — fill in after reverse engineering
+//! See `docs/protocol.md` for the complete protocol specification.
 //!
-//! All constants marked `0x??` are placeholders. Replace them with the
-//! real values you discover from Wireshark / HCI captures.
+//! ## Frame types
+//!
+//! | Command        | Length | Start byte |
+//! |---------------|--------|-----------|
+//! | Movement       | 7      | `0xa5`    |
+//! | Absolute height| 9      | `0xa6`    |
+//!
+//! ## Checksum (height command only)
+//!
+//! `checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]`
+//!
+//! Note: `docs/protocol.md` incorrectly states "sum & 0xff"; the actual
+//! algorithm is XOR, verified against all six captured packet examples.
 
-use std::fmt;
+/// Minimum valid height in millimetres (hardware-enforced lower limit).
+pub const MIN_HEIGHT_MM: u16 = 650;
+
+/// Maximum valid height in millimetres (hardware-enforced upper limit).
+pub const MAX_HEIGHT_MM: u16 = 1300;
 
 // ---------------------------------------------------------------------------
-// Protocol constants (placeholders — update from captures)
+// Movement commands — 7 bytes each
 // ---------------------------------------------------------------------------
 
-/// First byte of every command frame sent to the desk.
-pub const FRAME_START: u8 = 0xF1; // TODO: confirm from captures
+/// Stop desk movement immediately.
+///
+/// Bytes: `a5 00 00 ff ff 00 ff`
+pub fn stop_cmd() -> [u8; 7] {
+    [0xa5, 0x00, 0x00, 0xff, 0xff, 0x00, 0xff]
+}
 
-/// Maximum frame length observed in captures.
+/// Move desk upward continuously. Send [`stop_cmd`] to halt.
+///
+/// Bytes: `a5 00 40 bf ff 00 ff`
 #[allow(dead_code)]
-pub const MAX_FRAME_LEN: usize = 20; // BLE ATT MTU default
+pub fn move_up_cmd() -> [u8; 7] {
+    [0xa5, 0x00, 0x40, 0xbf, 0xff, 0x00, 0xff]
+}
 
-// ---------------------------------------------------------------------------
-// Command identifiers
-// ---------------------------------------------------------------------------
-
-/// Command byte values sent to the desk.
+/// Move desk downward continuously. Send [`stop_cmd`] to halt.
 ///
-/// Add variants as you discover new commands during reverse engineering.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[repr(u8)]
-pub enum CommandId {
-    /// Move desk to an absolute height.
-    SetHeight = 0x01, // TODO: verify
-
-    /// Recall a saved preset.
-    RecallPreset = 0x02, // TODO: verify
-
-    /// Stop desk movement.
-    Stop = 0x03, // TODO: verify
-
-    /// Query current height (if supported by the firmware).
-    QueryHeight = 0x04, // TODO: verify
-}
-
-impl CommandId {
-    /// Parse a raw byte into a `CommandId`, if known.
-    #[allow(dead_code)]
-    pub fn from_byte(b: u8) -> Option<Self> {
-        match b {
-            0x01 => Some(Self::SetHeight),
-            0x02 => Some(Self::RecallPreset),
-            0x03 => Some(Self::Stop),
-            0x04 => Some(Self::QueryHeight),
-            _ => None,
-        }
-    }
+/// Bytes: `a5 00 20 df ff 00 ff`
+#[allow(dead_code)]
+pub fn move_down_cmd() -> [u8; 7] {
+    [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff]
 }
 
 // ---------------------------------------------------------------------------
-// Frame
+// Absolute height command — 9 bytes
 // ---------------------------------------------------------------------------
 
-/// A single BLE frame exchanged with the desk.
+/// Build a set-height command for the given height in centimetres.
 ///
-/// The encoding is:
-/// ```text
-/// [FRAME_START] [command] [payload…] [checksum]
-/// ```
+/// The height is clamped to `[65.0, 130.0]` cm before encoding.
 ///
-/// where `checksum` is the XOR of all preceding bytes.  
-/// **Adjust the checksum algorithm to match real captures.**
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Frame {
-    pub command: CommandId,
-    pub payload: Vec<u8>,
-}
+/// Format: `a6 a8 01 [HH HH] 00 00 [CS] ff`  
+/// where `[HH HH]` is the height in mm as big-endian `u16`, and  
+/// `[CS] = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]`.
+pub fn set_height_cmd(height_cm: f32) -> [u8; 9] {
+    let height_mm = (height_cm * 10.0).round() as u16;
+    let height_mm = height_mm.clamp(MIN_HEIGHT_MM, MAX_HEIGHT_MM);
 
-impl Frame {
-    /// Create a new frame.
-    pub fn new(command: CommandId, payload: Vec<u8>) -> Self {
-        Self { command, payload }
-    }
-
-    /// Encode the frame into bytes ready for BLE write.
-    pub fn encode(&self) -> Vec<u8> {
-        let mut bytes = Vec::with_capacity(3 + self.payload.len());
-        bytes.push(FRAME_START);
-        bytes.push(self.command as u8);
-        bytes.extend_from_slice(&self.payload);
-        let checksum = bytes.iter().fold(0u8, |acc, &b| acc ^ b);
-        bytes.push(checksum);
-        bytes
-    }
-
-    /// Decode a frame from raw bytes received from the desk.
-    #[allow(dead_code)]
-    pub fn decode(raw: &[u8]) -> Result<Self, ParseError> {
-        if raw.len() < 3 {
-            return Err(ParseError::TooShort);
-        }
-        if raw[0] != FRAME_START {
-            return Err(ParseError::BadStart(raw[0]));
-        }
-
-        // Validate checksum (XOR of all bytes except the last).
-        let expected_checksum = raw[..raw.len() - 1].iter().fold(0u8, |acc, &b| acc ^ b);
-        let actual_checksum = *raw.last().unwrap();
-        if expected_checksum != actual_checksum {
-            return Err(ParseError::BadChecksum {
-                expected: expected_checksum,
-                actual: actual_checksum,
-            });
-        }
-
-        let command =
-            CommandId::from_byte(raw[1]).ok_or(ParseError::UnknownCommand(raw[1]))?;
-        let payload = raw[2..raw.len() - 1].to_vec();
-
-        Ok(Frame { command, payload })
-    }
+    let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
+    cmd[3] = (height_mm >> 8) as u8;
+    cmd[4] = (height_mm & 0xff) as u8;
+    cmd[7] = cmd[2] ^ cmd[3] ^ cmd[4] ^ cmd[5] ^ cmd[6];
+    cmd
 }
 
 // ---------------------------------------------------------------------------
-// Convenience frame constructors
+// Preset recall command — 7 bytes
 // ---------------------------------------------------------------------------
 
-/// Build a "set height" frame.
+/// Recall a saved preset (1–4).
 ///
-/// Height is encoded as a big-endian `u16` in units of 0.1 cm
-/// (e.g. 72 cm → 720 → `[0x02, 0xD0]`).
-/// **Verify the encoding with captures and adjust as needed.**
-pub fn set_height_frame(cm: f32) -> Frame {
-    let raw = (cm * 10.0) as u16;
-    Frame::new(CommandId::SetHeight, raw.to_be_bytes().to_vec())
-}
-
-/// Build a "recall preset" frame for slot `n` (1-indexed, valid range 1–4).
+/// Presets are stored entirely on the desk hardware; see `docs/protocol.md §4.3`.
 ///
 /// # Panics (debug)
 ///
-/// Panics in debug builds if `n` is 0 or greater than 4.
-/// The CLI command handler (`command/preset.rs`) enforces the valid range before
-/// calling this function.
-pub fn recall_preset_frame(n: u8) -> Frame {
-    debug_assert!((1..=4).contains(&n), "preset n must be 1–4, got {}", n);
-    Frame::new(CommandId::RecallPreset, vec![n - 1]) // convert to 0-indexed
-}
-
-/// Build a "stop" frame.
-pub fn stop_frame() -> Frame {
-    Frame::new(CommandId::Stop, vec![])
-}
-
-/// Build a "query height" frame.
-pub fn query_height_frame() -> Frame {
-    Frame::new(CommandId::QueryHeight, vec![])
+/// Panics in debug builds if `n` is not in `1..=4`.
+///
+/// # Note
+///
+/// The exact byte encoding for each preset number was not captured and
+/// needs to be verified against the physical desk.
+pub fn recall_preset_cmd(n: u8) -> [u8; 7] {
+    debug_assert!((1..=4).contains(&n), "preset n must be 1–4, got {n}");
+    [0xa5, 0x00, n, 0xff, 0xff, 0x00, 0xff]
 }
 
 // ---------------------------------------------------------------------------
-// Error type
+// Height notification parsing
 // ---------------------------------------------------------------------------
 
-/// Errors that can occur when parsing a raw BLE frame.
-#[allow(dead_code)]
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ParseError {
-    TooShort,
-    BadStart(u8),
-    BadChecksum { expected: u8, actual: u8 },
-    UnknownCommand(u8),
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            ParseError::TooShort => write!(f, "Frame too short"),
-            ParseError::BadStart(b) => write!(f, "Bad start byte: 0x{:02X}", b),
-            ParseError::BadChecksum { expected, actual } => {
-                write!(f, "Checksum mismatch: expected 0x{:02X}, got 0x{:02X}", expected, actual)
-            }
-            ParseError::UnknownCommand(b) => write!(f, "Unknown command byte: 0x{:02X}", b),
-        }
+/// Parse a height notification sent by the desk.
+///
+/// The desk sends 4 ASCII-encoded bytes representing the height in millimetres
+/// (e.g. `b"0900"` → 90.0 cm). Returns `None` if the data cannot be parsed.
+pub fn parse_height_notification(data: &[u8]) -> Option<f32> {
+    if data.len() != 4 {
+        return None;
     }
+    let s = std::str::from_utf8(data).ok()?;
+    let height_mm: u32 = s.parse().ok()?;
+    Some(height_mm as f32 / 10.0)
 }
-
-impl std::error::Error for ParseError {}
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -193,39 +118,103 @@ mod tests {
     use super::*;
 
     #[test]
-    fn encode_decode_roundtrip() {
-        let frame = Frame::new(CommandId::Stop, vec![]);
-        let encoded = frame.encode();
-        let decoded = Frame::decode(&encoded).expect("decode failed");
-        assert_eq!(frame, decoded);
+    fn stop_cmd_bytes() {
+        assert_eq!(stop_cmd(), [0xa5, 0x00, 0x00, 0xff, 0xff, 0x00, 0xff]);
     }
 
     #[test]
-    fn set_height_frame_encodes_correctly() {
-        // 72.0 cm → 720 → big-endian [0x02, 0xD0]
-        let frame = set_height_frame(72.0);
-        assert_eq!(frame.command, CommandId::SetHeight);
-        assert_eq!(frame.payload, vec![0x02, 0xD0]);
+    fn move_up_cmd_bytes() {
+        assert_eq!(move_up_cmd(), [0xa5, 0x00, 0x40, 0xbf, 0xff, 0x00, 0xff]);
     }
 
     #[test]
-    fn decode_bad_checksum_returns_error() {
-        let mut raw = Frame::new(CommandId::Stop, vec![]).encode();
-        *raw.last_mut().unwrap() ^= 0xFF; // corrupt checksum
-        assert!(matches!(Frame::decode(&raw), Err(ParseError::BadChecksum { .. })));
+    fn move_down_cmd_bytes() {
+        assert_eq!(move_down_cmd(), [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff]);
     }
 
     #[test]
-    fn decode_too_short_returns_error() {
-        assert_eq!(Frame::decode(&[0xF1, 0x03]), Err(ParseError::TooShort));
+    fn set_height_79cm() {
+        // a6 a8 01 03 16 00 00 14 ff  (captured packet)
+        assert_eq!(
+            set_height_cmd(79.0),
+            [0xa6, 0xa8, 0x01, 0x03, 0x16, 0x00, 0x00, 0x14, 0xff]
+        );
     }
 
     #[test]
-    fn decode_unknown_command_returns_error() {
-        // Build a valid-looking frame with an unknown command byte.
-        // Checksum = XOR of all bytes except the last = FRAME_START ^ 0xFF.
-        let checksum = FRAME_START ^ 0xFF;
-        let raw = vec![FRAME_START, 0xFF, checksum];
-        assert!(matches!(Frame::decode(&raw), Err(ParseError::UnknownCommand(0xFF))));
+    fn set_height_85cm() {
+        // a6 a8 01 03 52 00 00 50 ff
+        assert_eq!(
+            set_height_cmd(85.0),
+            [0xa6, 0xa8, 0x01, 0x03, 0x52, 0x00, 0x00, 0x50, 0xff]
+        );
+    }
+
+    #[test]
+    fn set_height_90cm() {
+        // a6 a8 01 03 84 00 00 86 ff
+        assert_eq!(
+            set_height_cmd(90.0),
+            [0xa6, 0xa8, 0x01, 0x03, 0x84, 0x00, 0x00, 0x86, 0xff]
+        );
+    }
+
+    #[test]
+    fn set_height_121cm() {
+        // a6 a8 01 04 ba 00 00 bf ff
+        assert_eq!(
+            set_height_cmd(121.0),
+            [0xa6, 0xa8, 0x01, 0x04, 0xba, 0x00, 0x00, 0xbf, 0xff]
+        );
+    }
+
+    #[test]
+    fn set_height_65cm() {
+        // a6 a8 01 02 8a 00 00 89 ff
+        assert_eq!(
+            set_height_cmd(65.0),
+            [0xa6, 0xa8, 0x01, 0x02, 0x8a, 0x00, 0x00, 0x89, 0xff]
+        );
+    }
+
+    #[test]
+    fn set_height_130cm() {
+        // a6 a8 01 05 14 00 00 10 ff
+        assert_eq!(
+            set_height_cmd(130.0),
+            [0xa6, 0xa8, 0x01, 0x05, 0x14, 0x00, 0x00, 0x10, 0xff]
+        );
+    }
+
+    #[test]
+    fn set_height_clamps_below_min() {
+        let cmd = set_height_cmd(10.0);
+        let mm = ((cmd[3] as u16) << 8) | cmd[4] as u16;
+        assert_eq!(mm, MIN_HEIGHT_MM);
+    }
+
+    #[test]
+    fn set_height_clamps_above_max() {
+        let cmd = set_height_cmd(200.0);
+        let mm = ((cmd[3] as u16) << 8) | cmd[4] as u16;
+        assert_eq!(mm, MAX_HEIGHT_MM);
+    }
+
+    #[test]
+    fn parse_height_notification_valid() {
+        assert_eq!(parse_height_notification(b"0900"), Some(90.0));
+        assert_eq!(parse_height_notification(b"1210"), Some(121.0));
+        assert_eq!(parse_height_notification(b"0780"), Some(78.0));
+        assert_eq!(parse_height_notification(b"1300"), Some(130.0));
+        assert_eq!(parse_height_notification(b"0650"), Some(65.0));
+    }
+
+    #[test]
+    fn parse_height_notification_invalid() {
+        assert_eq!(parse_height_notification(b""), None);
+        assert_eq!(parse_height_notification(b"abcd"), None);
+        assert_eq!(parse_height_notification(b"12345"), None);
+        assert_eq!(parse_height_notification(b"   4"), None);
     }
 }
+

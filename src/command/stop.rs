@@ -1,7 +1,7 @@
 //! `ergomate stop` — stop desk movement immediately.
 
 use anyhow::Result;
-use btleplug::api::Peripheral as _;
+use btleplug::api::{Peripheral as _, WriteType};
 use log::info;
 
 use crate::bluetooth;
@@ -11,16 +11,10 @@ pub async fn run(device: &str) -> Result<()> {
     let peripheral = bluetooth::connect(device).await?;
     let write_char = bluetooth::write_characteristic(&peripheral)?;
 
-    let frame = frames::stop_frame();
-    let bytes = frame.encode();
-
-    info!("Sending stop frame: {:02X?}", bytes);
+    let cmd = frames::stop_cmd();
+    info!("Sending stop command: {:02x?}", cmd);
     peripheral
-        .write(
-            &write_char,
-            &bytes,
-            btleplug::api::WriteType::WithoutResponse,
-        )
+        .write(&write_char, &cmd, WriteType::WithoutResponse)
         .await?;
 
     println!("Stop command sent.");
@@ -28,3 +22,4 @@ pub async fn run(device: &str) -> Result<()> {
     bluetooth::disconnect(&peripheral).await?;
     Ok(())
 }
+
