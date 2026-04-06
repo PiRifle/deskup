@@ -68,20 +68,28 @@ enum Commands {
 
 #[derive(Subcommand, Debug)]
 enum PresetCmd {
-    /// Save a height to a preset slot
+    /// Save a height to a named preset
     Save {
-        /// Preset slot number (1–4)
-        #[arg(value_name = "N")]
-        n: u8,
+        /// Preset name (alphanumeric, dashes, underscores)
+        #[arg(value_name = "NAME")]
+        name: String,
         /// Height in centimetres
         #[arg(value_name = "CM")]
         cm: f32,
     },
-    /// Move desk to the height stored in a preset slot
+    /// Move desk to the height stored in a named preset
     Go {
-        /// Preset slot number (1–4)
-        #[arg(value_name = "N")]
-        n: u8,
+        /// Preset name
+        #[arg(value_name = "NAME")]
+        name: String,
+    },
+    /// List all saved presets
+    List,
+    /// Delete a preset
+    Delete {
+        /// Preset name
+        #[arg(value_name = "NAME")]
+        name: String,
     },
 }
 
@@ -125,11 +133,13 @@ async fn main() -> Result<()> {
             command::height::run(&device, cm).await
         }
         Commands::Preset { cmd } => match cmd {
-            PresetCmd::Save { n, cm } => command::preset::save(n, cm).await,
-            PresetCmd::Go { n } => {
+            PresetCmd::Save { name, cm } => command::preset::save(name, cm).await,
+            PresetCmd::Go { name } => {
                 let device = resolve_device()?;
-                command::preset::go(&device, n).await
+                command::preset::go(&device, name).await
             }
+            PresetCmd::List => command::preset::list().await,
+            PresetCmd::Delete { name } => command::preset::delete(name).await,
         },
         Commands::Status => {
             let device = resolve_device()?;
