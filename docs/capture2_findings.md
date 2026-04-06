@@ -87,8 +87,9 @@ Where:
   [HH HH] = Height in millimeters, big-endian (0x028a to 0x0514)
   [CS]    = Checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
   
-Valid range: 650-1300mm (65.0-130.0cm)
+Observed range on this desk: 650-1300mm (65.0-130.0cm)
 Heights outside this range are clamped by the desk hardware.
+Note: the physical limits may differ on other desk models.
 ```
 
 **Example:**

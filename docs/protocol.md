@@ -128,10 +128,11 @@ Byte[7]:    Checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
 Byte[8]:    0xff (end marker)
 ```
 
-**Valid Height Range:** 650-1300 mm (65.0-130.0 cm)
-- Heights outside this range are clamped by desk hardware
-- Sending 140cm → desk goes to 130cm (max limit)
-- Sending 5cm → desk goes to 65cm (min limit)
+**Observed Height Range (this desk):** 650-1300 mm (65.0-130.0 cm)
+- The physical min/max limits may vary by desk model
+- Heights outside the desk's limits are clamped by the hardware
+- Sending 140cm → desk goes to its maximum limit
+- Sending 5cm → desk goes to its minimum limit
 
 **Examples:**
 
@@ -168,7 +169,7 @@ a6 a8 01 03 84 00 00 86 ff
 - Unit: millimeters (divide by 10 for centimeters)
 - Checksum is NOT a sequence number (verified by sending same height 5 times)
 - Desk moves smoothly to target height over several seconds
-- Always clamp input heights to 650-1300mm before sending
+- Heights outside the desk's physical limits are clamped by the hardware; the exact range may vary by model
 
 ---
 
@@ -323,9 +324,7 @@ let cmd = [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff];
 **Set Height:**
 ```rust
 fn set_height_cmd(height_cm: f32) -> [u8; 9] {
-    // Clamp to valid range
     let height_mm = (height_cm * 10.0).round() as u16;
-    let height_mm = height_mm.clamp(650, 1300);
     
     let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
     
