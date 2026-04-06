@@ -28,8 +28,8 @@ pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 // Discovery helpers
 // ---------------------------------------------------------------------------
 
-/// Scan for BLE peripherals and return all devices whose name contains
-/// `name_filter` (case-insensitive).
+/// Scan for BLE peripherals and filter to only those with desk GATT characteristics.
+/// Returns devices as they validate (sorted by validation time).
 pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     let manager = Manager::new().await.context("Failed to create BLE manager")?;
     let adapters = manager
@@ -48,7 +48,8 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
         .await
         .context("Failed to start BLE scan")?;
 
-    time::sleep(Duration::from_secs(3)).await;
+    // Scan for 5 seconds to give devices time to advertise
+    time::sleep(Duration::from_secs(5)).await;
 
     let peripherals = adapter
         .peripherals()
@@ -56,19 +57,90 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
         .context("Failed to list peripherals")?;
 
     let mut matches = Vec::new();
+    
+    // Validate all devices concurrently with timeout
+    let mut validation_futures = Vec::new();
     for p in peripherals {
-        if let Some(props) = p.properties().await? {
-            let name = props.local_name.unwrap_or_default();
-            debug!("Found device: {}", name);
-            if name_filter.is_empty()
-                || name.to_lowercase().contains(&name_filter.to_lowercase())
-            {
-                matches.push(p);
+        validation_futures.push(async move {
+            if let Some(props) = p.properties().await.ok().flatten() {
+                let name = props.local_name.unwrap_or_default();
+                debug!("Found device: {}", name);
+                
+                // Apply name filter
+                if !name_filter.is_empty()
+                    && !name.to_lowercase().contains(&name_filter.to_lowercase())
+                {
+                    return None;
+                }
+
+                // Quick validation with aggressive timeout (2 seconds)
+                match time::timeout(Duration::from_secs(2), is_desk_device(&p)).await {
+                    Ok(Ok(true)) => {
+                        debug!("Device '{}' validated as desk", name);
+                        Some((p, name))
+                    }
+                    Ok(Ok(false)) => {
+                        debug!("Device '{}' is not a desk", name);
+                        None
+                    }
+                    Ok(Err(e)) => {
+                        debug!("Failed to validate device '{}': {}", name, e);
+                        None
+                    }
+                    Err(_) => {
+                        debug!("Timeout validating device '{}'", name);
+                        None
+                    }
+                }
+            } else {
+                None
             }
+        });
+    }
+
+    // Run all validations concurrently
+    let results = futures::future::join_all(validation_futures).await;
+    for result in results {
+        if let Some((p, _name)) = result {
+            matches.push(p);
         }
     }
 
     Ok(matches)
+}
+
+/// Check if a peripheral is an AOKE desk by validating it has the required characteristics.
+async fn is_desk_device(p: &Peripheral) -> Result<bool> {
+    p.connect().await?;
+    p.discover_services().await?;
+    
+    let has_desk_chars = has_desk_characteristics(p);
+    
+    // Disconnect 
+    let _ = p.disconnect().await;
+    
+    Ok(has_desk_chars)
+}
+
+/// Check if a peripheral has the required desk GATT characteristics.
+fn has_desk_characteristics(peripheral: &Peripheral) -> bool {
+    use std::str::FromStr;
+    use uuid::Uuid;
+
+    let write_uuid = Uuid::from_str(WRITE_CHAR_UUID).unwrap();
+    let notify_uuid = Uuid::from_str(NOTIFY_CHAR_UUID).unwrap();
+
+    let has_write = peripheral
+        .characteristics()
+        .iter()
+        .any(|c| c.uuid == write_uuid);
+    
+    let has_notify = peripheral
+        .characteristics()
+        .iter()
+        .any(|c| c.uuid == notify_uuid);
+
+    has_write && has_notify
 }
 
 /// Find the first BLE peripheral whose name contains `name_filter` and
