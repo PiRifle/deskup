@@ -9,6 +9,5 @@
 //! |----------------|--------|--------|-----------------|
 //! | Movement        | 7      | `0xa5` | none            |
 //! | Absolute height | 9      | `0xa6` | XOR bytes[2..6] |
-//! | Preset recall   | 7      | `0xa5` | none            |
 
 pub mod frames;
