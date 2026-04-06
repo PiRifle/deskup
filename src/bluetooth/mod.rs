@@ -29,7 +29,7 @@ pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 // ---------------------------------------------------------------------------
 
 /// Scan for BLE peripherals and filter to only those with desk GATT characteristics.
-/// Returns devices as they validate (sorted by validation time).
+/// Uses name pattern matching (BLT_*) to quickly identify desks, then validates with GATT check.
 pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     let manager = Manager::new().await.context("Failed to create BLE manager")?;
     let adapters = manager
@@ -66,21 +66,31 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                 let name = props.local_name.unwrap_or_default();
                 debug!("Found device: {}", name);
                 
-                // Apply name filter
+                // Apply user name filter if provided
                 if !name_filter.is_empty()
                     && !name.to_lowercase().contains(&name_filter.to_lowercase())
                 {
                     return None;
                 }
 
-                // Quick validation with aggressive timeout (2 seconds)
+                // Pre-filter by Telink desk name pattern (BLT_* devices)
+                // This quickly excludes non-desk devices without a connection attempt
+                let looks_like_desk = name.starts_with("BLT_");
+                
+                if !looks_like_desk {
+                    debug!("Device '{}' doesn't match desk name pattern (BLT_*)", name);
+                    return None;
+                }
+
+                // For desk-pattern devices, validate with connection + GATT check
+                // 2-second timeout prevents hanging on unresponsive devices
                 match time::timeout(Duration::from_secs(2), is_desk_device(&p)).await {
                     Ok(Ok(true)) => {
                         debug!("Device '{}' validated as desk", name);
                         Some((p, name))
                     }
                     Ok(Ok(false)) => {
-                        debug!("Device '{}' is not a desk", name);
+                        debug!("Device '{}' looks like desk but has wrong GATT structure", name);
                         None
                     }
                     Ok(Err(e)) => {
@@ -88,7 +98,7 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                         None
                     }
                     Err(_) => {
-                        debug!("Timeout validating device '{}'", name);
+                        debug!("Timeout validating device '{}' (device may be unresponsive)", name);
                         None
                     }
                 }
