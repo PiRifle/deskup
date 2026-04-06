@@ -1,40 +1,41 @@
 //! `ergomate height <CM>` — move the desk to the specified height.
-//!
-//! # TODO
-//!
-//! Verify the BLE write flow against real captures:
-//! 1. Connect and discover services.
-//! 2. Write the encoded frame to the write characteristic.
-//! 3. Optionally subscribe to the notify characteristic and wait for
-//!    confirmation that the target height was reached.
 
 use anyhow::Result;
-use btleplug::api::Peripheral as _;
-use log::info;
+use indicatif::{ProgressBar, ProgressStyle};
+use std::time::Duration;
 
-use crate::bluetooth;
-use crate::protocol::frames;
+use crate::desk::DeskService;
 
 pub async fn run(device: &str, cm: f32) -> Result<()> {
-    let peripheral = bluetooth::connect(device).await?;
-    let write_char = bluetooth::write_characteristic(&peripheral)?;
+    let service = DeskService::connect(device).await?;
 
-    let frame = frames::set_height_frame(cm);
-    let bytes = frame.encode();
+    let pb = ProgressBar::new_spinner();
+    pb.enable_steady_tick(Duration::from_millis(100));
+    pb.set_style(
+        ProgressStyle::with_template("{spinner:.cyan} {msg}")
+            .expect("valid progress style"),
+    );
+    pb.set_message(format!("Moving to {:.1} cm…", cm));
 
-    info!("Sending set-height frame: {:02X?}", bytes);
-    peripheral
-        .write(
-            &write_char,
-            &bytes,
-            btleplug::api::WriteType::WithoutResponse,
-        )
-        .await?;
+    let pb_clone = pb.clone();
+    let on_progress = move |current: f32| {
+        pb_clone.set_message(format!("{:.1} cm → {:.1} cm", current, cm));
+    };
 
-    println!("Moving desk to {:.1} cm…", cm);
+    let height_result = tokio::select! {
+        r = service.set_height(cm, on_progress) => Some(r?),
+        _ = tokio::signal::ctrl_c() => {
+            pb.abandon_with_message("Interrupted");
+            eprintln!("Interrupted. Stopping desk…");
+            None
+        }
+    };
 
-    // TODO: subscribe to notifications and wait for height confirmation.
+    service.disconnect().await?;
 
-    bluetooth::disconnect(&peripheral).await?;
+    if let Some(h) = height_result {
+        pb.finish_with_message(format!("Reached {:.1} cm.", h));
+    }
+
     Ok(())
 }

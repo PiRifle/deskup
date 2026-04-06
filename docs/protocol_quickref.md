@@ -21,8 +21,8 @@ Down: a5 00 20 df ff 00 ff
 ```
 Format: a6 a8 01 [HH HH] 00 00 [CS] ff
 
-[HH HH] = height in mm, big-endian (650-1300)
-[CS]    = checksum = sum(bytes 0-6) & 0xff
+[HH HH] = height in mm, big-endian (desk auto-clamps to its physical limits)
+[CS]    = checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
 
 Examples:
   65cm:  a6 a8 01 02 8a 00 00 89 ff
@@ -41,26 +41,36 @@ Rate: ~10 Hz during movement
 
 ## Constraints
 ```
-Min height: 65.0cm (650mm)
-Max height: 130.0cm (1300mm)
-Invalid heights are clamped by desk hardware
+Heights outside the desk's physical limits are clamped by the hardware.
+Observed range on this desk: 65.0cm–130.0cm (may vary by model).
 ```
 
 ## Implementation
 ```rust
-fn create_height_cmd(height_cm: f32) -> [u8; 9] {
-    let height_mm = (height_cm * 10.0) as u16;
-    let height_mm = height_mm.clamp(650, 1300);
-    
-    let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
-    cmd[3] = (height_mm >> 8) as u8;
-    cmd[4] = (height_mm & 0xff) as u8;
-    
-    let sum: u16 = cmd[0..7].iter().map(|&b| b as u16).sum();
-    cmd[7] = (sum & 0xff) as u8;
-    
-    cmd
+// XorChecksum trait — computes the frame checksum via XOR over a byte slice.
+pub trait XorChecksum {
+    fn checksum(payload: &[u8]) -> u8 {
+        payload.iter().fold(0u8, |acc, &b| acc ^ b)
+    }
 }
+
+// SetHeightFrame builder — constructs the 9-byte set-height command.
+pub struct SetHeightFrame { height_cm: f32 }
+
+impl SetHeightFrame {
+    pub fn new(height_cm: f32) -> Self { Self { height_cm } }
+
+    pub fn build(self) -> [u8; 9] {
+        let height_mm = (self.height_cm * 10.0).round() as u16;
+        let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
+        cmd[3] = (height_mm >> 8) as u8;
+        cmd[4] = (height_mm & 0xff) as u8;
+        cmd[7] = Self::checksum(&cmd[2..=6]);
+        cmd
+    }
+}
+
+impl XorChecksum for SetHeightFrame {}
 
 fn parse_height(notification: &[u8; 4]) -> f32 {
     let s = std::str::from_utf8(notification).unwrap();

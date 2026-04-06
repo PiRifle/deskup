@@ -83,7 +83,7 @@ Byte[0]    Byte[1]   Byte[2]   Byte[3-4]          Byte[5-6]    Byte[7]    Byte[8
 | Const    | `0x01`   | Constant                           |
 | Height   | varies   | Big-endian uint16, unit = 1mm (see §4.2)|
 | Padding  | `0x00 0x00` | Always zero in observed commands |
-| Checksum | varies   | Byte[7]: sum(byte[0..7]) & 0xff - 8-bit checksum |
+| Checksum | varies   | Byte[7]: `byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]` — XOR checksum |
 | End      | `0xff`   | End marker                         |
 
 ---
@@ -124,14 +124,15 @@ Byte[1]:    0xa8 (command type)
 Byte[2]:    0x01 (subcommand)
 Byte[3-4]:  Height in millimeters, big-endian uint16
 Byte[5-6]:  0x00 0x00 (padding)
-Byte[7]:    Checksum = sum(bytes[0:7]) & 0xff
+Byte[7]:    Checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
 Byte[8]:    0xff (end marker)
 ```
 
-**Valid Height Range:** 650-1300 mm (65.0-130.0 cm)
-- Heights outside this range are clamped by desk hardware
-- Sending 140cm → desk goes to 130cm (max limit)
-- Sending 5cm → desk goes to 65cm (min limit)
+**Observed Height Range (this desk):** 650-1300 mm (65.0-130.0 cm)
+- The physical min/max limits may vary by desk model
+- Heights outside the desk's limits are clamped by the hardware
+- Sending 140cm → desk goes to its maximum limit
+- Sending 5cm → desk goes to its minimum limit
 
 **Examples:**
 
@@ -139,28 +140,28 @@ Byte[8]:    0xff (end marker)
 ```
 a6 a8 01 04 ba 00 00 bf ff
            └─┴─ 0x04ba = 1210 decimal
-                       └─ checksum: (a6+a8+01+04+ba+00+00) & 0xff = 0xbf
+                       └─ checksum: 01^04^ba^00^00 = 0xbf
 ```
 
 79.0 cm (790 mm):
 ```
 a6 a8 01 03 16 00 00 14 ff
            └─┴─ 0x0316 = 790 decimal
-                       └─ checksum: (a6+a8+01+03+16+00+00) & 0xff = 0x14
+                       └─ checksum: 01^03^16^00^00 = 0x14
 ```
 
 85.0 cm (850 mm):
 ```
 a6 a8 01 03 52 00 00 50 ff
            └─┴─ 0x0352 = 850 decimal
-                       └─ checksum: (a6+a8+01+03+52+00+00) & 0xff = 0x50
+                       └─ checksum: 01^03^52^00^00 = 0x50
 ```
 
 90.0 cm (900 mm):
 ```
 a6 a8 01 03 84 00 00 86 ff
            └─┴─ 0x0384 = 900 decimal
-                       └─ checksum: (a6+a8+01+03+84+00+00) & 0xff = 0x86
+                       └─ checksum: 01^03^84^00^00 = 0x86
 ```
 
 **Notes:**
@@ -168,7 +169,7 @@ a6 a8 01 03 84 00 00 86 ff
 - Unit: millimeters (divide by 10 for centimeters)
 - Checksum is NOT a sequence number (verified by sending same height 5 times)
 - Desk moves smoothly to target height over several seconds
-- Always clamp input heights to 650-1300mm before sending
+- Heights outside the desk's physical limits are clamped by the hardware; the exact range may vary by model
 
 ---
 
@@ -221,30 +222,35 @@ The desk sends these notifications continuously (approximately 10 Hz) during mov
 
 ## 6. Checksum Algorithm
 
-The absolute height command (9 bytes) uses a simple 8-bit summation checksum.
+The absolute height command (9 bytes) uses an XOR checksum over bytes 2–6
+(the constant subcommand byte, the two height bytes, and the two padding bytes).
 
 **Algorithm:**
 ```
-checksum = sum(bytes[0:7]) & 0xff
+checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
+```
+
+Since bytes[5] and bytes[6] are always `0x00`, this simplifies to:
+```
+checksum = 0x01 ^ height_high_byte ^ height_low_byte
 ```
 
 **Verification (all 6 tested heights match):**
 ```
-121cm: (a6+a8+01+04+ba+00+00) & 0xff = 0xbf 
- 79cm: (a6+a8+01+03+16+00+00) & 0xff = 0x14 
- 85cm: (a6+a8+01+03+52+00+00) & 0xff = 0x50 
- 90cm: (a6+a8+01+03+84+00+00) & 0xff = 0x86 
-130cm: (a6+a8+01+05+14+00+00) & 0xff = 0x10 
- 65cm: (a6+a8+01+02+8a+00+00) & 0xff = 0x89 
+121cm: 01^04^ba^00^00 = 0xbf 
+ 79cm: 01^03^16^00^00 = 0x14 
+ 85cm: 01^03^52^00^00 = 0x50 
+ 90cm: 01^03^84^00^00 = 0x86 
+130cm: 01^05^14^00^00 = 0x10 
+ 65cm: 01^02^8a^00^00 = 0x89 
 ```
 
 **Movement commands** use a fixed pattern with `0xff` end marker (no checksum).
 
 **Rust implementation:**
 ```rust
-fn calculate_checksum(bytes: &[u8]) -> u8 {
-    let sum: u16 = bytes.iter().map(|&b| b as u16).sum();
-    (sum & 0xff) as u8
+fn calculate_checksum(cmd: &[u8; 9]) -> u8 {
+    cmd[2] ^ cmd[3] ^ cmd[4] ^ cmd[5] ^ cmd[6]
 }
 ```
 
@@ -258,7 +264,7 @@ fn calculate_checksum(bytes: &[u8]) -> u8 {
 - [x] **Absolute height command** - Can set any height in valid range (see §4.2)
 - [x] **Height notifications** - ASCII format, ~10 Hz update rate (see §5)
 - [x] **Physical desk buttons** - Do NOT generate BLE commands; app only receives notifications
-- [x] **Checksum algorithm** - Simple 8-bit sum for height commands (see §6)
+- [x] **Checksum algorithm** - XOR of bytes[2..=6] for height commands (see §6)
 - [x] **Valid height range** - 650-1300mm (65.0-130.0cm), hardware-enforced limits
 - [x] **Safety limits** - Desk clamps invalid heights (140cm→130cm, 5cm→65cm)
 
@@ -317,23 +323,8 @@ let cmd = [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff];
 
 **Set Height:**
 ```rust
-fn set_height_cmd(height_cm: f32) -> [u8; 9] {
-    // Clamp to valid range
-    let height_mm = (height_cm * 10.0) as u16;
-    let height_mm = height_mm.clamp(650, 1300);
-    
-    let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
-    
-    // Set height bytes (big-endian)
-    cmd[3] = (height_mm >> 8) as u8;
-    cmd[4] = (height_mm & 0xff) as u8;
-    
-    // Calculate checksum (sum of bytes 0-6)
-    let sum: u16 = cmd[0..7].iter().map(|&b| b as u16).sum();
-    cmd[7] = (sum & 0xff) as u8;
-    
-    cmd
-}
+// Build the 9-byte command using the SetHeightFrame builder:
+let bytes: [u8; 9] = SetHeightFrame::new(90.0).build();
 ```
 
 ### Notification Parsing
