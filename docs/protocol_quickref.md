@@ -22,7 +22,7 @@ Down: a5 00 20 df ff 00 ff
 Format: a6 a8 01 [HH HH] 00 00 [CS] ff
 
 [HH HH] = height in mm, big-endian (650-1300)
-[CS]    = checksum = sum(bytes 0-6) & 0xff
+[CS]    = checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
 
 Examples:
   65cm:  a6 a8 01 02 8a 00 00 89 ff
@@ -56,8 +56,7 @@ fn create_height_cmd(height_cm: f32) -> [u8; 9] {
     cmd[3] = (height_mm >> 8) as u8;
     cmd[4] = (height_mm & 0xff) as u8;
     
-    let sum: u16 = cmd[0..7].iter().map(|&b| b as u16).sum();
-    cmd[7] = (sum & 0xff) as u8;
+    cmd[7] = cmd[2] ^ cmd[3] ^ cmd[4] ^ cmd[5] ^ cmd[6];
     
     cmd
 }
