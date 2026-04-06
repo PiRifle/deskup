@@ -4,26 +4,24 @@
 //!
 //! ```
 //! main.rs          CLI entry-point (clap arg parsing, command dispatch)
+//! config.rs        Persistent config (device, …) stored via `dirs`
 //! bluetooth/       BLE adapter management and device discovery
+//! desk.rs          DeskService — high-level BLE session (connect / set_height / …)
 //! protocol/        Frame encoding / decoding for the desk's BLE protocol
-//! command/         High-level desk commands (height set, preset recall, …)
+//! command/         CLI command handlers (thin wrappers around DeskService)
 //! ```
-//!
-//! # Getting started
-//!
-//! 1. Follow the reverse-engineering workflow in `docs/reverse_engineering.md`
-//!    to capture and decode the desk's BLE protocol.
-//! 2. Fill in the frame constants in `src/protocol/frames.rs`.
-//! 3. Implement the command handlers in `src/command/`.
-//! 4. Run `cargo run -- --help` to verify the CLI.
 
 mod bluetooth;
 mod command;
+mod config;
+mod desk;
 mod protocol;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use log::info;
+
+use crate::config::Config;
 
 // ---------------------------------------------------------------------------
 // CLI definition
@@ -33,9 +31,10 @@ use log::info;
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
 struct Cli {
-    /// Bluetooth device name to connect to (partial match)
-    #[arg(short, long, default_value = "AOKE")]
-    device: String,
+    /// Bluetooth device name to connect to (partial match).
+    /// If omitted, the device saved via `ergomate scan` is used.
+    #[arg(short, long)]
+    device: Option<String>,
 
     /// Verbose logging (-v, -vv, …)
     #[arg(short, long, action = clap::ArgAction::Count)]
@@ -47,7 +46,7 @@ struct Cli {
 
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// List nearby Bluetooth devices
+    /// Scan for nearby Bluetooth devices and optionally save one as default
     Scan,
 
     /// Move desk to a specific height in centimetres (e.g. 72)
@@ -57,18 +56,33 @@ enum Commands {
         cm: f32,
     },
 
-    /// Recall a saved preset (1–4)
+    /// Manage saved height presets (stored locally, no desk connection needed for save)
     Preset {
-        /// Preset slot number
-        #[arg(value_name = "N")]
-        n: u8,
+        #[command(subcommand)]
+        cmd: PresetCmd,
     },
-
-    /// Stop desk movement immediately
-    Stop,
 
     /// Print current desk height
     Status,
+}
+
+#[derive(Subcommand, Debug)]
+enum PresetCmd {
+    /// Save a height to a preset slot
+    Save {
+        /// Preset slot number (1–4)
+        #[arg(value_name = "N")]
+        n: u8,
+        /// Height in centimetres
+        #[arg(value_name = "CM")]
+        cm: f32,
+    },
+    /// Move desk to the height stored in a preset slot
+    Go {
+        /// Preset slot number (1–4)
+        #[arg(value_name = "N")]
+        n: u8,
+    },
 }
 
 // ---------------------------------------------------------------------------
@@ -87,13 +101,39 @@ async fn main() -> Result<()> {
     };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_level)).init();
 
-    info!("ergomate-cli starting (device filter: {:?})", cli.device);
+    // Resolve the device: CLI flag > saved config.
+    // Commands that do not require a device (Scan, Preset Save) skip this.
+    let resolve_device = || -> Result<String> {
+        if let Some(d) = cli.device.clone() {
+            return Ok(d);
+        }
+        let cfg = Config::load()?;
+        cfg.device.ok_or_else(|| {
+            anyhow::anyhow!(
+                "No device configured. Run `ergomate scan` to select one, \
+                 or pass --device <NAME>."
+            )
+        })
+    };
+
+    info!("ergomate-cli starting");
 
     match cli.command {
         Commands::Scan => command::scan::run().await,
-        Commands::Height { cm } => command::height::run(&cli.device, cm).await,
-        Commands::Preset { n } => command::preset::run(&cli.device, n).await,
-        Commands::Stop => command::stop::run(&cli.device).await,
-        Commands::Status => command::status::run(&cli.device).await,
+        Commands::Height { cm } => {
+            let device = resolve_device()?;
+            command::height::run(&device, cm).await
+        }
+        Commands::Preset { cmd } => match cmd {
+            PresetCmd::Save { n, cm } => command::preset::save(n, cm).await,
+            PresetCmd::Go { n } => {
+                let device = resolve_device()?;
+                command::preset::go(&device, n).await
+            }
+        },
+        Commands::Status => {
+            let device = resolve_device()?;
+            command::status::run(&device).await
+        }
     }
 }

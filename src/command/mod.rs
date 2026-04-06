@@ -7,4 +7,3 @@ pub mod height;
 pub mod preset;
 pub mod scan;
 pub mod status;
-pub mod stop;
