@@ -53,6 +53,10 @@ impl DeskService {
     /// Subscribes to height notifications and returns the first valid reading,
     /// or `None` if no notification arrives within the timeout.
     pub async fn get_height(&self) -> Result<Option<f32>> {
+        info!(
+            "Subscribing to notify characteristic (uuid: {}, properties: {:?})",
+            self.notify_char.uuid, self.notify_char.properties
+        );
         self.peripheral.subscribe(&self.notify_char).await?;
         let mut notifications = self.peripheral.notifications().await?;
         let uuid = self.notify_char.uuid;
@@ -84,6 +88,10 @@ impl DeskService {
     ///
     /// Returns the last reported height.
     pub async fn set_height(&self, cm: f32, on_progress: impl Fn(f32) + Send) -> Result<f32> {
+        info!(
+            "Subscribing to notify characteristic (uuid: {}, properties: {:?})",
+            self.notify_char.uuid, self.notify_char.properties
+        );
         self.peripheral.subscribe(&self.notify_char).await?;
         let mut notifications = self.peripheral.notifications().await?;
 
