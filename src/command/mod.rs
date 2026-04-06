@@ -4,6 +4,7 @@
 //! All modules return `anyhow::Result<()>`.
 
 pub mod height;
+pub mod height_util;
 pub mod preset;
 pub mod scan;
 pub mod status;

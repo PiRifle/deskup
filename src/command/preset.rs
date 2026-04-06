@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::desk::DeskService;
+use super::height_util;
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct PresetConfig {
@@ -81,10 +82,8 @@ pub async fn go(device: &str, name: String) -> Result<()> {
         )
     })?;
 
-    println!("Recalling preset '{name}' ({:.1} cm)…", cm);
     let service = DeskService::connect(device).await?;
-    let final_height = service.set_height(cm, |_| {}).await?;
-    println!("Desk reached {:.1} cm.", final_height);
+    height_util::move_to_height(&service, cm, &format!("Recalling preset '{name}'")).await?;
     service.disconnect().await
 }
 
