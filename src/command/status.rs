@@ -1,39 +1,49 @@
 //! `ergomate status` — print the current desk height.
 //!
-//! # TODO
-//!
-//! 1. Send a query-height frame (if supported by the desk firmware).
-//! 2. Subscribe to the notify characteristic.
-//! 3. Decode the height from the notification payload.
-//! 4. Print the height and disconnect.
+//! Connects to the desk, subscribes to the height notification characteristic,
+//! waits for the first valid notification, prints the height, and disconnects.
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use btleplug::api::Peripheral as _;
+use futures::StreamExt;
 use log::info;
+use tokio::time::{timeout, Duration};
 
 use crate::bluetooth;
 use crate::protocol::frames;
 
+/// Maximum time to wait for the first height notification.
+const STATUS_TIMEOUT_SECS: u64 = 10;
+
 pub async fn run(device: &str) -> Result<()> {
     let peripheral = bluetooth::connect(device).await?;
-    let write_char = bluetooth::write_characteristic(&peripheral)?;
+    let notify_char = bluetooth::notify_characteristic(&peripheral)?;
 
-    let frame = frames::query_height_frame();
-    let bytes = frame.encode();
+    peripheral.subscribe(&notify_char).await?;
+    let mut notifications = peripheral.notifications().await?;
 
-    info!("Sending query-height frame: {:02X?}", bytes);
-    peripheral
-        .write(
-            &write_char,
-            &bytes,
-            btleplug::api::WriteType::WithoutResponse,
-        )
-        .await?;
+    info!("Waiting for height notification…");
 
-    // TODO: subscribe to notifications and decode the height response.
-    println!("Height query sent — notification decoding not yet implemented.");
-    println!("See docs/protocol.md for the expected response format.");
+    let height = timeout(Duration::from_secs(STATUS_TIMEOUT_SECS), async {
+        while let Some(notification) = notifications.next().await {
+            if notification.uuid != notify_char.uuid {
+                continue;
+            }
+            if let Some(h) = frames::parse_height_notification(&notification.value) {
+                return Some(h);
+            }
+        }
+        None
+    })
+    .await
+    .context("Timed out waiting for height notification")?;
+
+    match height {
+        Some(h) => println!("{:.1} cm", h),
+        None => println!("No height notification received."),
+    }
 
     bluetooth::disconnect(&peripheral).await?;
     Ok(())
 }
+

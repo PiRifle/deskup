@@ -1,10 +1,4 @@
 //! BLE adapter management and device discovery.
-//!
-//! # TODO (fill in after reverse engineering)
-//!
-//! - Identify the correct GATT service UUID used by the desk.
-//! - Identify the write characteristic UUID (commands → desk).
-//! - Identify the notify characteristic UUID (desk → host, height updates).
 
 use anyhow::{Context, Result};
 use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter};
@@ -14,20 +8,18 @@ use std::time::Duration;
 use tokio::time;
 
 // ---------------------------------------------------------------------------
-// UUIDs — fill these in once the protocol is known
+// GATT UUIDs — from docs/protocol.md §2
 // ---------------------------------------------------------------------------
 
 /// GATT service UUID advertised by the desk.
-/// Replace with the real value discovered during reverse engineering.
 #[allow(dead_code)]
-pub const DESK_SERVICE_UUID: &str = "TODO: e.g. 0000ff12-0000-1000-8000-00805f9b34fb";
+pub const DESK_SERVICE_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 
-/// Write-without-response characteristic UUID (host → desk).
-pub const WRITE_CHAR_UUID: &str = "TODO: e.g. 0000ff01-0000-1000-8000-00805f9b34fb";
+/// Write-without-response characteristic UUID (host → desk, handle 0x0018).
+pub const WRITE_CHAR_UUID: &str = "0000ff13-0000-1000-8000-00805f9b34fb";
 
-/// Notify characteristic UUID (desk → host).
-#[allow(dead_code)]
-pub const NOTIFY_CHAR_UUID: &str = "TODO: e.g. 0000ff02-0000-1000-8000-00805f9b34fb";
+/// Notify characteristic UUID (desk → host, handle 0x0015).
+pub const NOTIFY_CHAR_UUID: &str = "0000ff02-0000-1000-8000-00805f9b34fb";
 
 // ---------------------------------------------------------------------------
 // Discovery helpers
@@ -65,7 +57,9 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
         if let Some(props) = p.properties().await? {
             let name = props.local_name.unwrap_or_default();
             debug!("Found device: {}", name);
-            if name.to_lowercase().contains(&name_filter.to_lowercase()) {
+            if name_filter.is_empty()
+                || name.to_lowercase().contains(&name_filter.to_lowercase())
+            {
                 matches.push(p);
             }
         }
@@ -108,17 +102,32 @@ pub async fn disconnect(peripheral: &Peripheral) -> Result<()> {
     Ok(())
 }
 
-/// Return the write characteristic, or an error if not found.
-pub fn write_characteristic(
+// ---------------------------------------------------------------------------
+// Characteristic helpers
+// ---------------------------------------------------------------------------
+
+fn find_characteristic(
     peripheral: &Peripheral,
+    uuid_str: &str,
 ) -> Result<btleplug::api::Characteristic> {
     use std::str::FromStr;
     use uuid::Uuid;
-    let uuid = Uuid::from_str(WRITE_CHAR_UUID)
-        .context("WRITE_CHAR_UUID is not a valid UUID — update bluetooth/mod.rs")?;
+    let uuid = Uuid::from_str(uuid_str)
+        .with_context(|| format!("Invalid UUID: {uuid_str}"))?;
     peripheral
         .characteristics()
         .into_iter()
         .find(|c| c.uuid == uuid)
-        .with_context(|| format!("Write characteristic {} not found", uuid))
+        .with_context(|| format!("Characteristic {uuid} not found on device"))
 }
+
+/// Return the write-without-response characteristic (`0xff13`).
+pub fn write_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Characteristic> {
+    find_characteristic(peripheral, WRITE_CHAR_UUID)
+}
+
+/// Return the notify characteristic (`0xff02`).
+pub fn notify_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Characteristic> {
+    find_characteristic(peripheral, NOTIFY_CHAR_UUID)
+}
+
