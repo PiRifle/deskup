@@ -7,16 +7,15 @@
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use crate::desk::DeskService;
 
-const MAX_PRESET: u8 = 4;
-
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct PresetConfig {
-    presets: HashMap<u8, f32>,
+    #[serde(default)]
+    presets: BTreeMap<String, f32>,
 }
 
 impl PresetConfig {
@@ -49,39 +48,70 @@ impl PresetConfig {
     }
 }
 
-fn validate_slot(n: u8) -> Result<()> {
-    if !(1..=MAX_PRESET).contains(&n) {
-        bail!("Preset slot must be between 1 and {}, got {}", MAX_PRESET, n);
+fn validate_name(name: &str) -> Result<()> {
+    if name.is_empty() {
+        bail!("Preset name cannot be empty");
+    }
+    if name.len() > 32 {
+        bail!("Preset name too long (max 32 characters)");
+    }
+    if !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        bail!("Preset name must contain only alphanumeric characters, dashes, or underscores");
     }
     Ok(())
 }
 
-/// Save a height to a preset slot (no desk connection required).
-pub async fn save(n: u8, cm: f32) -> Result<()> {
-    validate_slot(n)?;
+/// Save a height to a preset (no desk connection required).
+pub async fn save(name: String, cm: f32) -> Result<()> {
+    validate_name(&name)?;
     let mut config = PresetConfig::load()?;
-    config.presets.insert(n, cm);
+    config.presets.insert(name.clone(), cm);
     config.save()?;
-    println!("Saved preset {} → {:.1} cm", n, cm);
+    println!("Saved preset '{name}' → {:.1} cm", cm);
     Ok(())
 }
 
-/// Move the desk to the height stored in preset slot `n`.
-pub async fn go(device: &str, n: u8) -> Result<()> {
-    validate_slot(n)?;
+/// Move the desk to the height stored in preset.
+pub async fn go(device: &str, name: String) -> Result<()> {
+    validate_name(&name)?;
     let config = PresetConfig::load()?;
-    let cm = config.presets.get(&n).copied().with_context(|| {
+    let cm = config.presets.get(&name).copied().with_context(|| {
         format!(
-            "Preset {} is not set. Use `ergomate preset save {} <CM>` to configure it.",
-            n, n
+            "Preset '{name}' is not set. Use `ergomate preset save {name} <CM>` to configure it.",
         )
     })?;
 
-    println!("Recalling preset {} ({:.1} cm)…", n, cm);
+    println!("Recalling preset '{name}' ({:.1} cm)…", cm);
     let service = DeskService::connect(device).await?;
     let final_height = service.set_height(cm, |_| {}).await?;
     println!("Desk reached {:.1} cm.", final_height);
     service.disconnect().await
+}
+
+/// List all saved presets.
+pub async fn list() -> Result<()> {
+    let config = PresetConfig::load()?;
+    if config.presets.is_empty() {
+        println!("No presets saved.");
+    } else {
+        println!("Saved presets:");
+        for (name, cm) in &config.presets {
+            println!("  {}: {:.1} cm", name, cm);
+        }
+    }
+    Ok(())
+}
+
+/// Delete a preset by name.
+pub async fn delete(name: String) -> Result<()> {
+    validate_name(&name)?;
+    let mut config = PresetConfig::load()?;
+    if config.presets.remove(&name).is_none() {
+        bail!("Preset '{name}' does not exist");
+    }
+    config.save()?;
+    println!("Deleted preset '{name}'.");
+    Ok(())
 }
 
 
