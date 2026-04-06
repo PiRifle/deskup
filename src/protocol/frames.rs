@@ -105,7 +105,7 @@ pub fn parse_height_notification(data: &[u8]) -> Option<f32> {
         return None;
     }
     let s = std::str::from_utf8(data).ok()?;
-    let height_mm: u32 = s.parse().ok()?;
+    let height_mm: u16 = s.parse().ok()?;
     Some(height_mm as f32 / 10.0)
 }
 

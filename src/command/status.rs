@@ -3,7 +3,7 @@
 //! Connects to the desk, subscribes to the height notification characteristic,
 //! waits for the first valid notification, prints the height, and disconnects.
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use btleplug::api::Peripheral as _;
 use futures::StreamExt;
 use log::info;
@@ -24,7 +24,7 @@ pub async fn run(device: &str) -> Result<()> {
 
     info!("Waiting for height notification…");
 
-    let height = timeout(Duration::from_secs(STATUS_TIMEOUT_SECS), async {
+    let result = timeout(Duration::from_secs(STATUS_TIMEOUT_SECS), async {
         while let Some(notification) = notifications.next().await {
             if notification.uuid != notify_char.uuid {
                 continue;
@@ -35,12 +35,12 @@ pub async fn run(device: &str) -> Result<()> {
         }
         None
     })
-    .await
-    .context("Timed out waiting for height notification")?;
+    .await;
 
-    match height {
-        Some(h) => println!("{:.1} cm", h),
-        None => println!("No height notification received."),
+    match result {
+        Ok(Some(h)) => println!("{:.1} cm", h),
+        Ok(None) => println!("No height notification received."),
+        Err(_) => println!("Timed out waiting for height notification."),
     }
 
     bluetooth::disconnect(&peripheral).await?;
