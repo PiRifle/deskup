@@ -105,29 +105,38 @@ pub async fn disconnect(peripheral: &Peripheral) -> Result<()> {
 /// CCCD (Client Characteristic Configuration Descriptor) UUID — enables notifications.
 const CCCD_UUID: &str = "00002902-0000-1000-8000-00805f9b34fb";
 
-/// Enable notifications on the notify characteristic by writing to its CCCD descriptor.
+/// Enable notifications on the notify characteristic.
+/// 
+/// Some BLE stacks (e.g., BlueZ with certain configurations) may not populate
+/// descriptors in the characteristic object. In such cases, we skip manual CCCD
+/// configuration and rely on the btleplug subscribe() implementation to handle it.
 pub async fn enable_notifications(
     peripheral: &Peripheral,
     characteristic: &btleplug::api::Characteristic,
 ) -> Result<()> {
-    // Find the CCCD descriptor
-    let cccd = characteristic
+    debug!(
+        "Characteristic {} has {} descriptors",
+        characteristic.uuid,
+        characteristic.descriptors.len()
+    );
+
+    // Try to find and write to CCCD descriptor if available
+    if let Some(cccd) = characteristic
         .descriptors
         .iter()
         .find(|d| d.uuid.to_string() == CCCD_UUID)
-        .with_context(|| {
-            format!(
-                "CCCD descriptor (0x2902) not found for characteristic {}",
-                characteristic.uuid
-            )
-        })?;
-
-    debug!("Enabling notifications via CCCD descriptor");
-    // Write 0x01 0x00 to CCCD to enable notifications
-    peripheral
-        .write_descriptor(cccd, &[0x01, 0x00])
-        .await
-        .context("Failed to enable notifications via CCCD")?;
+    {
+        debug!("Found CCCD descriptor, writing 0x01 0x00 to enable notifications");
+        peripheral
+            .write_descriptor(cccd, &[0x01, 0x00])
+            .await
+            .context("Failed to enable notifications via CCCD")?;
+    } else {
+        debug!(
+            "CCCD descriptor not found in characteristic object (BlueZ limitation). \
+             Relying on subscribe() to handle notification enablement."
+        );
+    }
 
     Ok(())
 }
