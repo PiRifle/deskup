@@ -1,7 +1,7 @@
 //! BLE adapter management and device discovery.
 
 use anyhow::{Context, Result};
-use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter};
+use btleplug::api::{Central, CharPropFlags, Manager as _, Peripheral as _, ScanFilter};
 use btleplug::platform::{Manager, Peripheral};
 use log::{debug, info};
 use std::time::Duration;
@@ -128,6 +128,18 @@ pub fn write_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Ch
 
 /// Return the notify characteristic (`0xff02`).
 pub fn notify_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Characteristic> {
-    find_characteristic(peripheral, NOTIFY_CHAR_UUID)
+    let char = find_characteristic(peripheral, NOTIFY_CHAR_UUID)?;
+    debug!(
+        "Notify characteristic properties: {:?}",
+        char.properties
+    );
+    if !char.properties.contains(CharPropFlags::NOTIFY) {
+        debug!(
+            "Characteristic {} does not report NOTIFY property; attempting to subscribe anyway \
+             (device may not advertise capability)",
+            NOTIFY_CHAR_UUID
+        );
+    }
+    Ok(char)
 }
 
