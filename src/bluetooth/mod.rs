@@ -8,18 +8,21 @@ use std::time::Duration;
 use tokio::time;
 
 // ---------------------------------------------------------------------------
-// GATT UUIDs — from docs/protocol.md §2
+// GATT UUIDs — from actual device scan (docs/protocol.md may have errors)
 // ---------------------------------------------------------------------------
 
 /// GATT service UUID advertised by the desk.
 #[allow(dead_code)]
 pub const DESK_SERVICE_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 
-/// Write-without-response characteristic UUID (host → desk, handle 0x0018).
-pub const WRITE_CHAR_UUID: &str = "0000ff13-0000-1000-8000-00805f9b34fb";
+/// Write-without-response characteristic UUID (host → desk).
+/// Note: Protocol docs listed 0xff13 as write, but on this device 0xff02 is write
+pub const WRITE_CHAR_UUID: &str = "0000ff02-0000-1000-8000-00805f9b34fb";
 
-/// Notify characteristic UUID (desk → host, handle 0x0015).
-pub const NOTIFY_CHAR_UUID: &str = "0000ff02-0000-1000-8000-00805f9b34fb";
+/// Notify characteristic UUID (desk → host) for height notifications.
+/// The protocol docs incorrectly listed 0xff02 as notify, but on this device
+/// 0xff01 has NOTIFY property and appears to be the height notification source.
+pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 
 // ---------------------------------------------------------------------------
 // Discovery helpers
@@ -136,11 +139,14 @@ pub async fn enable_notifications(
         .iter()
         .find(|d| d.uuid.to_string() == CCCD_UUID)
     {
-        debug!("Found CCCD descriptor, writing 0x01 0x00 to enable notifications");
-        peripheral
-            .write_descriptor(cccd, &[0x01, 0x00])
-            .await
-            .context("Failed to enable notifications via CCCD")?;
+        debug!("Found CCCD descriptor, attempting to write 0x01 0x00 to enable notifications");
+        // Try to write CCCD, but don't fail if it's not writable
+        match peripheral.write_descriptor(cccd, &[0x01, 0x00]).await {
+            Ok(_) => debug!("Successfully wrote to CCCD descriptor"),
+            Err(e) => {
+                debug!("CCCD write failed (may not be writable): {}. Continuing anyway.", e);
+            }
+        }
     } else {
         debug!(
             "CCCD descriptor not found in characteristic object (BlueZ limitation). \
