@@ -7,20 +7,13 @@ desk's Bluetooth Low Energy protocol using the tools in this repository.
 
 ## Overview
 
-```
-Android phone (companion app)
-        │
-        │  Bluetooth HCI snoop log
-        ▼
-ADB pull  →  captures/*.log
-        │
-        │  Wireshark
-        ▼
-ATT packet CSV  →  notebooks/01_capture_analysis.ipynb
-        │
-        │  Analysis
-        ▼
-docs/protocol.md  →  src/protocol/frames.rs
+```mermaid
+graph TD
+    A["Android phone<br/>companion app"] -->|Bluetooth HCI<br/>snoop log| B["ADB pull"]
+    B -->|captures/*.log| C["Wireshark<br/>packet analyzer"]
+    C -->|ATT packet CSV| D["notebooks/<br/>01_capture_analysis.ipynb"]
+    D -->|Analysis| E["docs/protocol.md"]
+    E -->|Implementation| F["src/protocol/frames.rs"]
 ```
 
 ---
