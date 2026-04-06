@@ -2,7 +2,7 @@
 
 > **Status:** Fully reverse-engineered and validated (2026-04-06)
 > 
-> **Protocol Complete:** ✓ Checksum algorithm decoded | ✓ Height range validated | ✓ Ready for implementation
+> **Protocol Complete:**  Checksum algorithm decoded |  Height range validated |  Ready for implementation
 
 This document describes the Bluetooth Low Energy (BLE) communication protocol
 used between the AOKE desk's companion app and the desk controller.
@@ -51,10 +51,11 @@ used between the AOKE desk's companion app and the desk controller.
 ### 3.1 Movement Commands (Up/Down/Stop)
 
 ```
-┌──────────┬──────────┬──────────┬──────────┬──────────┬──────────┬──────────┐
-│ Start    │ Sub-cmd  │ Direction│ Param 1  │ Param 2  │ Param 3  │ End      │
-│ 1 byte   │ 1 byte   │ 1 byte   │ 1 byte   │ 1 byte   │ 1 byte   │ 1 byte   │
-└──────────┴──────────┴──────────┴──────────┴──────────┴──────────┴──────────┘
+Byte[0]    Byte[1]   Byte[2]    Byte[3]   Byte[4]    Byte[5]   Byte[6]
++----------+----------+----------+----------+----------+----------+----------+
+| Start    | Sub-cmd  | Direction| Param 1  | Param 2  | Param 3  | End      |
+| 1 byte   | 1 byte   | 1 byte   | 1 byte   | 1 byte   | 1 byte   | 1 byte   |
++----------+----------+----------+----------+----------+----------+----------+
 ```
 
 | Field     | Value    | Notes                              |
@@ -68,10 +69,11 @@ used between the AOKE desk's companion app and the desk controller.
 ### 3.2 Absolute Height Commands
 
 ```
-┌──────────┬──────────┬──────────┬─────────────────┬────────────┬──────────┬──────────┐
-│ Start    │ Magic    │ Const    │ Height (2 bytes)│  Padding   │ Unknown  │ End      │
-│ 1 byte   │ 1 byte   │ 1 byte   │ 2 bytes         │  2 bytes   │ 1 byte   │ 1 byte   │
-└──────────┴──────────┴──────────┴─────────────────┴────────────┴──────────┴──────────┘
+Byte[0]    Byte[1]   Byte[2]   Byte[3-4]          Byte[5-6]    Byte[7]    Byte[8]
++----------+----------+----------+------------------+------------+----------+----------+
+| Start    | Magic    | Const    | Height (2 bytes) | Padding    | Checksum | End      |
+| 1 byte   | 1 byte   | 1 byte   | 2 bytes          | 2 bytes    | 1 byte   | 1 byte   |
++----------+----------+----------+------------------+------------+----------+----------+
 ```
 
 | Field    | Value    | Notes                              |
@@ -81,7 +83,7 @@ used between the AOKE desk's companion app and the desk controller.
 | Const    | `0x01`   | Constant                           |
 | Height   | varies   | Big-endian uint16, unit = 1mm (see §4.2)|
 | Padding  | `0x00 0x00` | Always zero in observed commands |
-| Unknown  | varies   | Byte[7]: varies (0xbf, 0x14, 0x50) - purpose unclear |
+| Checksum | varies   | Byte[7]: sum(byte[0..7]) & 0xff - 8-bit checksum |
 | End      | `0xff`   | End marker                         |
 
 ---
@@ -228,12 +230,12 @@ checksum = sum(bytes[0:7]) & 0xff
 
 **Verification (all 6 tested heights match):**
 ```
-121cm: (a6+a8+01+04+ba+00+00) & 0xff = 0xbf ✓
- 79cm: (a6+a8+01+03+16+00+00) & 0xff = 0x14 ✓
- 85cm: (a6+a8+01+03+52+00+00) & 0xff = 0x50 ✓
- 90cm: (a6+a8+01+03+84+00+00) & 0xff = 0x86 ✓
-130cm: (a6+a8+01+05+14+00+00) & 0xff = 0x10 ✓
- 65cm: (a6+a8+01+02+8a+00+00) & 0xff = 0x89 ✓
+121cm: (a6+a8+01+04+ba+00+00) & 0xff = 0xbf 
+ 79cm: (a6+a8+01+03+16+00+00) & 0xff = 0x14 
+ 85cm: (a6+a8+01+03+52+00+00) & 0xff = 0x50 
+ 90cm: (a6+a8+01+03+84+00+00) & 0xff = 0x86 
+130cm: (a6+a8+01+05+14+00+00) & 0xff = 0x10 
+ 65cm: (a6+a8+01+02+8a+00+00) & 0xff = 0x89 
 ```
 
 **Movement commands** use a fixed pattern with `0xff` end marker (no checksum).
@@ -250,7 +252,7 @@ fn calculate_checksum(bytes: &[u8]) -> u8 {
 
 ## 7. Summary of Findings
 
-### ✅ Confirmed (100% confidence)
+###  Confirmed (100% confidence)
 - [x] **GATT UUIDs** - Service: 0xff01, Write: 0xff13, Notify: 0xff02 (see §2)
 - [x] **Movement commands** - Stop, Up, Down all working (see §4.1)
 - [x] **Absolute height command** - Can set any height in valid range (see §4.2)
@@ -260,7 +262,7 @@ fn calculate_checksum(bytes: &[u8]) -> u8 {
 - [x] **Valid height range** - 650-1300mm (65.0-130.0cm), hardware-enforced limits
 - [x] **Safety limits** - Desk clamps invalid heights (140cm→130cm, 5cm→65cm)
 
-### ❓ Remaining Questions (low priority)
+###  Remaining Questions (low priority)
 - [x] Are there preset recall commands distinct from absolute height? **Yes - preset recall is a distinct command (0x02). Presets are stored on desk hardware, not computed by the app.**
 - [x] How are presets configured? **Via initial app setup form that calculates heights. User manually applies them to the desk. Not synced via BLE.**
 - [x] Are there preset programming commands via BLE? **No - preset storage is managed by physical desk only, not via BLE**
