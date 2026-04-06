@@ -90,6 +90,16 @@ pub async fn connect(name_filter: &str) -> Result<Peripheral> {
         .context("Failed to discover GATT services")?;
 
     info!("Connected and services discovered.");
+    
+    // Debug: log all characteristics and their properties
+    debug!("Available characteristics on device:");
+    for chars in peripheral.characteristics() {
+        debug!(
+            "  UUID: {}, Properties: {:?}",
+            chars.uuid, chars.properties
+        );
+    }
+    
     Ok(peripheral)
 }
 
