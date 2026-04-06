@@ -1,8 +1,9 @@
 //! `ergomate preset` — manage saved height presets.
 //!
-//! Presets are stored in `~/.ergomate/presets.json` and are completely
-//! independent of the desk hardware.  The `go` subcommand reads the saved
-//! height and delegates movement to [`DeskService`](crate::desk::DeskService).
+//! Presets are stored in `<data_dir>/ergomate/presets.json` and are
+//! completely independent of the desk hardware. The `go` subcommand reads
+//! the saved height and delegates movement to
+//! [`DeskService`](crate::desk::DeskService).
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -20,8 +21,10 @@ struct PresetConfig {
 
 impl PresetConfig {
     fn path() -> PathBuf {
-        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-        PathBuf::from(home).join(".ergomate").join("presets.json")
+        dirs::data_dir()
+            .unwrap_or_else(|| PathBuf::from("."))
+            .join("ergomate")
+            .join("presets.json")
     }
 
     fn load() -> Result<Self> {
@@ -80,4 +83,5 @@ pub async fn go(device: &str, n: u8) -> Result<()> {
     println!("Desk reached {:.1} cm.", final_height);
     service.disconnect().await
 }
+
 
