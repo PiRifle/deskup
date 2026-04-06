@@ -198,12 +198,91 @@ fn has_desk_characteristics(peripheral: &Peripheral) -> bool {
 
 /// Find the first BLE peripheral whose name contains `name_filter` and
 /// connect to it.
+/// Connect to a BLE device by name (with optional filter) without rescanning.
+/// This directly looks for a device in the already-discovered peripherals,
+/// or performs a quick scan if nothing is available.
 pub async fn connect(name_filter: &str) -> Result<Peripheral> {
-    let devices = scan_for_devices(name_filter).await?;
+    let manager = Manager::new().await.context("Failed to create BLE manager")?;
+    let adapters = manager
+        .adapters()
+        .await
+        .context("Failed to list BLE adapters")?;
 
-    let peripheral = devices
+    if adapters.is_empty() {
+        return Err(anyhow::anyhow!("No Bluetooth adapters found"));
+    }
+
+    let adapter = adapters.into_iter().next().unwrap();
+
+    info!("Looking for device: {:?}", name_filter);
+    
+    // First, check already-discovered peripherals (instant, no scan)
+    let peripherals = adapter
+        .peripherals()
+        .await
+        .context("Failed to list peripherals")?;
+
+    // Look for matching device in current peripherals
+    for p in peripherals {
+        if let Some(props) = p.properties().await.ok().flatten() {
+            let name = props.local_name.unwrap_or_default();
+            if name_filter.is_empty() || name.to_lowercase().contains(&name_filter.to_lowercase()) {
+                info!("Found device '{}' in cache, connecting…", name);
+                p.connect()
+                    .await
+                    .context("Failed to connect to desk")?;
+
+                p.discover_services()
+                    .await
+                    .context("Failed to discover GATT services")?;
+
+                info!("Connected and services discovered.");
+                
+                debug!("Available characteristics on device:");
+                for chars in p.characteristics() {
+                    debug!(
+                        "  UUID: {}, Properties: {:?}",
+                        chars.uuid, chars.properties
+                    );
+                }
+                
+                return Ok(p);
+            }
+        }
+    }
+
+    // Device not found in cache, do a quick scan
+    info!("Device not in cache, scanning for 3 seconds…");
+    
+    adapter
+        .start_scan(ScanFilter::default())
+        .await
+        .context("Failed to start BLE scan")?;
+
+    // Shorter scan - just 3 seconds for direct connection
+    tokio::time::sleep(Duration::from_secs(3)).await;
+
+    let peripherals = adapter
+        .peripherals()
+        .await
+        .context("Failed to list peripherals")?;
+
+    let _ = adapter.stop_scan().await;
+
+    // Find matching device
+    let peripheral = peripherals
         .into_iter()
-        .next()
+        .find(|p| {
+            // Synchronous check - just match by name
+            futures::executor::block_on(async {
+                if let Some(props) = p.properties().await.ok().flatten() {
+                    let name = props.local_name.unwrap_or_default();
+                    name_filter.is_empty() || name.to_lowercase().contains(&name_filter.to_lowercase())
+                } else {
+                    false
+                }
+            })
+        })
         .with_context(|| format!("No device matching {:?} found", name_filter))?;
 
     info!("Connecting to desk…");
@@ -219,7 +298,6 @@ pub async fn connect(name_filter: &str) -> Result<Peripheral> {
 
     info!("Connected and services discovered.");
     
-    // Debug: log all characteristics and their properties
     debug!("Available characteristics on device:");
     for chars in peripheral.characteristics() {
         debug!(
