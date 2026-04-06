@@ -28,8 +28,8 @@ pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 // Discovery helpers
 // ---------------------------------------------------------------------------
 
-/// Scan for BLE peripherals and return all devices whose name contains
-/// `name_filter` (case-insensitive).
+/// Scan for BLE peripherals and return only devices with proper desk GATT characteristics.
+/// Optionally filters by name if `name_filter` is provided (case-insensitive).
 pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     let manager = Manager::new().await.context("Failed to create BLE manager")?;
     let adapters = manager
@@ -60,15 +60,61 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
         if let Some(props) = p.properties().await? {
             let name = props.local_name.unwrap_or_default();
             debug!("Found device: {}", name);
-            if name_filter.is_empty()
-                || name.to_lowercase().contains(&name_filter.to_lowercase())
+            
+            // Filter by name if provided
+            if !name_filter.is_empty()
+                && !name.to_lowercase().contains(&name_filter.to_lowercase())
             {
+                continue;
+            }
+
+            // Connect briefly to discover services and verify desk characteristics
+            let is_valid_desk = if let Ok(()) = p.connect().await {
+                let is_valid = if let Ok(()) = p.discover_services().await {
+                    has_desk_characteristics(&p)
+                } else {
+                    debug!("Failed to discover services on device '{}'", name);
+                    false
+                };
+                // Disconnect after validation
+                let _ = p.disconnect().await;
+                is_valid
+            } else {
+                debug!("Failed to connect to device '{}' for validation", name);
+                false
+            };
+
+            if is_valid_desk {
+                debug!("Device '{}' has valid desk characteristics", name);
                 matches.push(p);
+            } else {
+                debug!("Device '{}' does not have desk characteristics", name);
             }
         }
     }
 
     Ok(matches)
+}
+
+/// Check if a peripheral has the required desk GATT characteristics.
+fn has_desk_characteristics(peripheral: &Peripheral) -> bool {
+    use std::str::FromStr;
+    use uuid::Uuid;
+
+    let write_uuid = Uuid::from_str(WRITE_CHAR_UUID).unwrap();
+    let notify_uuid = Uuid::from_str(NOTIFY_CHAR_UUID).unwrap();
+
+    let has_write = peripheral
+        .characteristics()
+        .iter()
+        .any(|c| c.uuid == write_uuid);
+    
+    let has_notify = peripheral
+        .characteristics()
+        .iter()
+        .any(|c| c.uuid == notify_uuid);
+
+    has_write && has_notify
 }
 
 /// Find the first BLE peripheral whose name contains `name_filter` and
