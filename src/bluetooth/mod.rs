@@ -68,20 +68,22 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                 continue;
             }
 
-            // Connect briefly to discover services and verify desk characteristics
-            let is_valid_desk = if let Ok(()) = p.connect().await {
-                let is_valid = if let Ok(()) = p.discover_services().await {
-                    has_desk_characteristics(&p)
-                } else {
-                    debug!("Failed to discover services on device '{}'", name);
+            // Try to connect with a timeout to discover and validate desk characteristics
+            let is_valid_desk = match time::timeout(
+                Duration::from_secs(5),
+                validate_desk_device(&p),
+            )
+            .await
+            {
+                Ok(Ok(valid)) => valid,
+                Ok(Err(e)) => {
+                    debug!("Failed to validate device '{}': {}", name, e);
                     false
-                };
-                // Disconnect after validation
-                let _ = p.disconnect().await;
-                is_valid
-            } else {
-                debug!("Failed to connect to device '{}' for validation", name);
-                false
+                }
+                Err(_) => {
+                    debug!("Timeout validating device '{}' (device may be unavailable)", name);
+                    false
+                }
             };
 
             if is_valid_desk {
@@ -94,6 +96,23 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     }
 
     Ok(matches)
+}
+
+/// Try to connect to a device and validate it has desk characteristics.
+async fn validate_desk_device(p: &Peripheral) -> Result<bool> {
+    p.connect().await?;
+    
+    // Use a timeout for service discovery too
+    time::timeout(Duration::from_secs(3), p.discover_services())
+        .await
+        .context("Service discovery timed out")??;
+    
+    let is_valid = has_desk_characteristics(p);
+    
+    // Disconnect after validation
+    let _ = p.disconnect().await;
+    
+    Ok(is_valid)
 }
 
 /// Check if a peripheral has the required desk GATT characteristics.
