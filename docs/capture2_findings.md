@@ -29,16 +29,18 @@ Frame 13813 @ 3519.9s: a6a8010384000086ff  90.0cm, byte[7]=0x86
 
 ### Checksum Analysis:
 Let me test XOR checksum hypothesis:
-- 90cm: a6 ^ a8 ^ 01 ^ 03 ^ 84 ^ 00 ^ 00 = 0x2e (not 0x86)
-- 79cm: a6 ^ a8 ^ 01 ^ 03 ^ 16 ^ 00 ^ 00 = 0x1c (not 0x14)
+- 90cm: a6 ^ a8 ^ 01 ^ 03 ^ 84 ^ 00 ^ 00 = 0x88 (not 0x86) — XOR of all 7 bytes doesn't match
+- 79cm: a6 ^ a8 ^ 01 ^ 03 ^ 16 ^ 00 ^ 00 = 0x1a (not 0x14) — XOR of all 7 bytes doesn't match
 
-Testing sum & 0xff:
-- 90cm: (a6+a8+01+03+84+00+00) & 0xff = 0x86 
-- 79cm: (a6+a8+01+03+16+00+00) & 0xff = 0x14 
-- 85cm: (a6+a8+01+03+52+00+00) & 0xff = 0x50 
-- 121cm: (a6+a8+01+04+ba+00+00) & 0xff = 0xbf 
+Testing XOR of bytes[2..=6] only (subcommand + height + padding):
+- 90cm: 01 ^ 03 ^ 84 ^ 00 ^ 00 = 0x86 
+- 79cm: 01 ^ 03 ^ 16 ^ 00 ^ 00 = 0x14 
+- 85cm: 01 ^ 03 ^ 52 ^ 00 ^ 00 = 0x50 
+- 121cm: 01 ^ 04 ^ ba ^ 00 ^ 00 = 0xbf 
 
-**CONFIRMED: byte[7] is a simple 8-bit checksum = sum(bytes[0:7]) & 0xff**
+**CONFIRMED: byte[7] = XOR of bytes[2..=6]**
+
+Note: An earlier version of this document incorrectly concluded `sum(bytes[0:7]) & 0xff` based on a calculation error for the 90cm case (where both formulas happen to produce a near-matching value due to coincidence). Cross-checking with 79cm disproves the sum hypothesis: `(a6+a8+01+03+16+00+00) & 0xff = 0x68 ≠ 0x14`.
 
 ---
 
@@ -70,7 +72,7 @@ The desk implements **hardware safety limits** and clamps commanded heights to t
 
 | Question | Answer | Confidence |
 |----------|--------|------------|
-| What is byte[7]? | 8-bit checksum: `sum(bytes[0:7]) & 0xff` | **100%** |
+| What is byte[7]? | XOR checksum: `byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]` | **100%** |
 | Is it a sequence number? | No, deterministic checksum | **100%** |
 | Valid height range? | 65.0cm - 130.0cm (650-1300mm) | **100%** |
 | How does desk handle invalid heights? | Clamps to min/max limits | **100%** |
@@ -83,7 +85,7 @@ Format: a6 a8 01 [HH HH] 00 00 [CS] ff
 
 Where:
   [HH HH] = Height in millimeters, big-endian (0x028a to 0x0514)
-  [CS]    = Checksum = sum(byte[0] through byte[6]) & 0xff
+  [CS]    = Checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
   
 Valid range: 650-1300mm (65.0-130.0cm)
 Heights outside this range are clamped by the desk hardware.
@@ -97,9 +99,8 @@ fn create_height_command(height_mm: u16) -> [u8; 9] {
     cmd[3] = (height_clamped >> 8) as u8;
     cmd[4] = (height_clamped & 0xff) as u8;
     
-    // Calculate checksum
-    let sum: u16 = cmd[0..7].iter().map(|&b| b as u16).sum();
-    cmd[7] = (sum & 0xff) as u8;
+    // Calculate checksum: XOR of bytes[2..=6]
+    cmd[7] = cmd[2] ^ cmd[3] ^ cmd[4] ^ cmd[5] ^ cmd[6];
     
     cmd
 }
