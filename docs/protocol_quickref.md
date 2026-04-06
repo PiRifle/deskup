@@ -21,7 +21,7 @@ Down: a5 00 20 df ff 00 ff
 ```
 Format: a6 a8 01 [HH HH] 00 00 [CS] ff
 
-[HH HH] = height in mm, big-endian (650-1300)
+[HH HH] = height in mm, big-endian (desk auto-clamps to its physical limits)
 [CS]    = checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]
 
 Examples:
@@ -41,16 +41,14 @@ Rate: ~10 Hz during movement
 
 ## Constraints
 ```
-Min height: 65.0cm (650mm)
-Max height: 130.0cm (1300mm)
-Invalid heights are clamped by desk hardware
+Heights outside the desk's physical limits are clamped by the hardware.
+Observed range on this desk: 65.0cm–130.0cm (may vary by model).
 ```
 
 ## Implementation
 ```rust
 fn create_height_cmd(height_cm: f32) -> [u8; 9] {
-    let height_mm = (height_cm * 10.0) as u16;
-    let height_mm = height_mm.clamp(650, 1300);
+    let height_mm = (height_cm * 10.0).round() as u16;
     
     let mut cmd = [0xa6, 0xa8, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff];
     cmd[3] = (height_mm >> 8) as u8;

@@ -1,33 +1,83 @@
-//! `ergomate preset <N>` — recall a saved desk preset.
+//! `ergomate preset` — manage saved height presets.
 //!
-//! Presets are stored on the desk hardware. The companion app provides a
-//! setup form to help users configure them manually via physical buttons.
-//! See `docs/protocol.md §4.3` for details.
+//! Presets are stored in `~/.ergomate/presets.json` and are completely
+//! independent of the desk hardware.  The `go` subcommand reads the saved
+//! height and delegates movement to [`DeskService`](crate::desk::DeskService).
 
-use anyhow::{bail, Result};
-use btleplug::api::{Peripheral as _, WriteType};
-use log::info;
+use anyhow::{bail, Context, Result};
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::path::PathBuf;
 
-use crate::bluetooth;
-use crate::protocol::frames;
+use crate::desk::DeskService;
 
-pub async fn run(device: &str, n: u8) -> Result<()> {
-    if !(1..=4).contains(&n) {
-        bail!("Preset number must be between 1 and 4, got {}", n);
+const MAX_PRESET: u8 = 4;
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+struct PresetConfig {
+    presets: HashMap<u8, f32>,
+}
+
+impl PresetConfig {
+    fn path() -> PathBuf {
+        let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
+        PathBuf::from(home).join(".ergomate").join("presets.json")
     }
 
-    let peripheral = bluetooth::connect(device).await?;
-    let write_char = bluetooth::write_characteristic(&peripheral)?;
+    fn load() -> Result<Self> {
+        let path = Self::path();
+        if !path.exists() {
+            return Ok(Self::default());
+        }
+        let content = std::fs::read_to_string(&path)
+            .with_context(|| format!("Failed to read {}", path.display()))?;
+        serde_json::from_str(&content)
+            .with_context(|| format!("Failed to parse {}", path.display()))
+    }
 
-    let cmd = frames::recall_preset_cmd(n);
-    info!("Sending preset {} command: {:02x?}", n, cmd);
-    peripheral
-        .write(&write_char, &cmd, WriteType::WithoutResponse)
-        .await?;
+    fn save(&self) -> Result<()> {
+        let path = Self::path();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let content = serde_json::to_string_pretty(self)?;
+        std::fs::write(&path, &content)
+            .with_context(|| format!("Failed to write {}", path.display()))
+    }
+}
 
-    println!("Recalling preset {}…", n);
-
-    bluetooth::disconnect(&peripheral).await?;
+fn validate_slot(n: u8) -> Result<()> {
+    if !(1..=MAX_PRESET).contains(&n) {
+        bail!("Preset slot must be between 1 and {}, got {}", MAX_PRESET, n);
+    }
     Ok(())
+}
+
+/// Save a height to a preset slot (no desk connection required).
+pub async fn save(n: u8, cm: f32) -> Result<()> {
+    validate_slot(n)?;
+    let mut config = PresetConfig::load()?;
+    config.presets.insert(n, cm);
+    config.save()?;
+    println!("Saved preset {} → {:.1} cm", n, cm);
+    Ok(())
+}
+
+/// Move the desk to the height stored in preset slot `n`.
+pub async fn go(device: &str, n: u8) -> Result<()> {
+    validate_slot(n)?;
+    let config = PresetConfig::load()?;
+    let cm = config.presets.get(&n).copied().with_context(|| {
+        format!(
+            "Preset {} is not set. Use `ergomate preset save {} <CM>` to configure it.",
+            n, n
+        )
+    })?;
+
+    println!("Recalling preset {} ({:.1} cm)…", n, cm);
+    let service = DeskService::connect(device).await?;
+    let final_height = service.set_height(cm).await?;
+    println!("Desk reached {:.1} cm.", final_height);
+    service.disconnect().await
 }
 
