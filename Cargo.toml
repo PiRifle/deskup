@@ -29,4 +29,6 @@ log = "0.4"
 env_logger = "0.11"
 
 uuid = "1"
+# Async stream utilities (StreamExt for BLE notification streams)
+futures = "0.3"
 
