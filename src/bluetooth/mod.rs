@@ -2,9 +2,11 @@
 
 use anyhow::{anyhow, Context, Result};
 use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter};
-use btleplug::platform::{Manager, Peripheral};
+use btleplug::platform::{Adapter, Manager, Peripheral};
 use log::{debug, info};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
+use tokio::task::JoinSet;
 use tokio::time;
 
 // ---------------------------------------------------------------------------
@@ -21,6 +23,7 @@ pub const WRITE_CHAR_UUID: &str = "0000ff02-0000-1000-8000-00805f9b34fb";
 /// Notify characteristic UUID (desk → host) for height notifications.
 /// `0xff01` has NOTIFY property and is the height notification source.
 pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
+const VALIDATION_TIMEOUT_SECS: u64 = 5;
 
 // ---------------------------------------------------------------------------
 // Discovery helpers
@@ -158,6 +161,196 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     }
 
     Ok(matches)
+}
+
+/// Current validation status for a desk-like scanned device.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ScanDeviceStatus {
+    Discovered,
+    Validating,
+    Desk,
+    Rejected,
+    ValidationFailed,
+}
+
+/// Lightweight snapshot of a device shown in realtime scan output.
+#[derive(Clone, Debug)]
+pub struct ScanDevice {
+    pub name: String,
+    pub address: String,
+    pub status: ScanDeviceStatus,
+}
+
+enum ValidationOutcome {
+    Desk(Peripheral),
+    Rejected,
+    ValidationFailed,
+}
+
+struct ValidationResult {
+    address: String,
+    outcome: ValidationOutcome,
+}
+
+/// Stateful scanner that supports live, continuously updating desk discovery.
+pub struct RealtimeDeskScanner {
+    adapter: Adapter,
+    name_filter_lower: String,
+    devices: BTreeMap<String, ScanDevice>,
+    desks: HashMap<String, Peripheral>,
+    validating: HashSet<String>,
+    validation_tasks: JoinSet<ValidationResult>,
+}
+
+impl RealtimeDeskScanner {
+    /// Create and start a realtime BLE scan.
+    pub async fn new(name_filter: &str) -> Result<Self> {
+        let manager = Manager::new()
+            .await
+            .context("Failed to create BLE manager")?;
+        let adapters = manager
+            .adapters()
+            .await
+            .context("Failed to list BLE adapters")?;
+        let adapter = adapters
+            .into_iter()
+            .next()
+            .ok_or_else(|| anyhow!("No Bluetooth adapters found"))?;
+
+        adapter
+            .start_scan(ScanFilter::default())
+            .await
+            .context("Failed to start BLE scan")?;
+
+        Ok(Self {
+            adapter,
+            name_filter_lower: name_filter.to_lowercase(),
+            devices: BTreeMap::new(),
+            desks: HashMap::new(),
+            validating: HashSet::new(),
+            validation_tasks: JoinSet::new(),
+        })
+    }
+
+    /// Poll peripherals and process completed validations.
+    pub async fn tick(&mut self) -> Result<()> {
+        let peripherals = self
+            .adapter
+            .peripherals()
+            .await
+            .context("Failed to list peripherals")?;
+
+        for peripheral in peripherals {
+            let Some(props) = peripheral.properties().await.ok().flatten() else {
+                continue;
+            };
+            let name = props.local_name.unwrap_or_default();
+            if !self.name_filter_lower.is_empty()
+                && !name.to_lowercase().contains(&self.name_filter_lower)
+            {
+                continue;
+            }
+            if !name.starts_with("BLT_") {
+                continue;
+            }
+
+            let address = props.address.to_string();
+            let display_name = if name.is_empty() {
+                "(unnamed)".to_string()
+            } else {
+                name.clone()
+            };
+
+            self.devices
+                .entry(address.clone())
+                .or_insert_with(|| ScanDevice {
+                    name: display_name,
+                    address: address.clone(),
+                    status: ScanDeviceStatus::Discovered,
+                });
+
+            if self.validating.contains(&address) || self.desks.contains_key(&address) {
+                continue;
+            }
+            if self.devices.get(&address).is_some_and(|d| {
+                matches!(
+                    d.status,
+                    ScanDeviceStatus::Rejected | ScanDeviceStatus::ValidationFailed
+                )
+            }) {
+                continue;
+            }
+
+            if let Some(device) = self.devices.get_mut(&address) {
+                device.status = ScanDeviceStatus::Validating;
+            }
+            self.validating.insert(address.clone());
+
+            self.validation_tasks
+                .spawn(validate_candidate(peripheral, address));
+        }
+
+        while let Some(task_result) = self.validation_tasks.try_join_next() {
+            let result = task_result.context("Device validation task failed")?;
+            self.apply_validation_result(result);
+        }
+
+        Ok(())
+    }
+
+    fn apply_validation_result(&mut self, result: ValidationResult) {
+        self.validating.remove(&result.address);
+        if let Some(device) = self.devices.get_mut(&result.address) {
+            match result.outcome {
+                ValidationOutcome::Desk(peripheral) => {
+                    device.status = ScanDeviceStatus::Desk;
+                    self.desks.insert(result.address, peripheral);
+                }
+                ValidationOutcome::Rejected => {
+                    device.status = ScanDeviceStatus::Rejected;
+                }
+                ValidationOutcome::ValidationFailed => {
+                    device.status = ScanDeviceStatus::ValidationFailed;
+                }
+            }
+        }
+    }
+
+    /// Return a stable snapshot of desk-like devices discovered so far.
+    pub fn snapshot(&self) -> Vec<ScanDevice> {
+        self.devices.values().cloned().collect()
+    }
+
+    /// Stop scanning immediately and cancel any in-flight validations.
+    pub async fn stop(&mut self) -> Result<()> {
+        let pending: Vec<String> = self.validating.iter().cloned().collect();
+        self.validation_tasks.abort_all();
+        self.validating.clear();
+        for address in pending {
+            if let Some(device) = self.devices.get_mut(&address) {
+                device.status = ScanDeviceStatus::ValidationFailed;
+            }
+        }
+        self.adapter
+            .stop_scan()
+            .await
+            .context("Failed to stop BLE scan")?;
+        Ok(())
+    }
+}
+
+async fn validate_candidate(peripheral: Peripheral, address: String) -> ValidationResult {
+    let outcome = match time::timeout(
+        Duration::from_secs(VALIDATION_TIMEOUT_SECS),
+        is_desk_device(&peripheral),
+    )
+    .await
+    {
+        Ok(Ok(true)) => ValidationOutcome::Desk(peripheral),
+        Ok(Ok(false)) => ValidationOutcome::Rejected,
+        Ok(Err(_)) | Err(_) => ValidationOutcome::ValidationFailed,
+    };
+    ValidationResult { address, outcome }
 }
 
 /// Check if a peripheral is an AOKE desk by validating it has the required characteristics.

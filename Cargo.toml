@@ -40,5 +40,7 @@ futures = "0.3"
 indicatif = "0.18"
 # Cross-platform standard directory paths (home, config, data, …)
 dirs = "6"
-# Interactive CLI prompts (device selection in scan)
-dialoguer = "0.12"
+# Terminal event handling for live picker updates
+crossterm = "0.27"
+# Terminal UI library for live picker rendering
+ratatui = { version = "0.26", default-features = false, features = ["crossterm"] }
