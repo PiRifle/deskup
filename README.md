@@ -63,7 +63,7 @@ cargo build --release
 ergomate scan
 ```
 
-This will list nearby AOKE desks and prompt you to select one. Your selection is saved for future commands.
+This opens an interactive TUI picker where devices appear as soon as they are discovered. New entries start as `[verifying...]` and are renamed automatically once verification completes, then you can select and save your desk.
 For non-interactive environments (scripts/CI), use:
 
 ```bash
@@ -129,7 +129,7 @@ Options:
 ### Examples
 
 ```bash
-# Scan and save a desk
+# Scan in realtime with the live picker, then save a desk
 ergomate scan
 
 # Move to standing position (120 cm)
