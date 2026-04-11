@@ -44,15 +44,27 @@ struct Cli {
     command: Commands,
 }
 
+fn parse_height_arg(raw: &str) -> std::result::Result<f32, String> {
+    let cm = raw
+        .parse::<f32>()
+        .map_err(|_| format!("`{raw}` is not a valid height in centimetres"))?;
+    command::height_util::validate_height_cm(cm).map_err(|err| err.to_string())?;
+    Ok(cm)
+}
+
 #[derive(Subcommand, Debug)]
 enum Commands {
-    /// Scan for nearby Bluetooth devices and optionally save one as default
-    Scan,
+    /// Scan for nearby Bluetooth devices and optionally save one as default.
+    Scan {
+        /// Skip interactive device selection (safe for scripts/CI).
+        #[arg(long)]
+        no_prompt: bool,
+    },
 
     /// Move desk to a specific height in centimetres (e.g. 72)
     Height {
         /// Target height in centimetres
-        #[arg(value_name = "CM")]
+        #[arg(value_name = "CM", value_parser = parse_height_arg)]
         cm: f32,
     },
 
@@ -62,8 +74,12 @@ enum Commands {
         cmd: PresetCmd,
     },
 
-    /// Print current desk height
-    Status,
+    /// Print current desk height.
+    Status {
+        /// Output machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -71,24 +87,28 @@ enum PresetCmd {
     /// Save a height to a named preset
     Save {
         /// Preset name (alphanumeric, dashes, underscores)
-        #[arg(value_name = "NAME")]
+        #[arg(value_name = "NAME", value_parser = command::preset::parse_name_arg)]
         name: String,
         /// Height in centimetres
-        #[arg(value_name = "CM")]
+        #[arg(value_name = "CM", value_parser = parse_height_arg)]
         cm: f32,
     },
     /// Move desk to the height stored in a named preset
     Go {
         /// Preset name
-        #[arg(value_name = "NAME")]
+        #[arg(value_name = "NAME", value_parser = command::preset::parse_name_arg)]
         name: String,
     },
     /// List all saved presets
-    List,
+    List {
+        /// Output machine-readable JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// Delete a preset
     Delete {
         /// Preset name
-        #[arg(value_name = "NAME")]
+        #[arg(value_name = "NAME", value_parser = command::preset::parse_name_arg)]
         name: String,
     },
 }
@@ -127,7 +147,7 @@ async fn main() -> Result<()> {
     info!("ergomate-cli starting");
 
     match cli.command {
-        Commands::Scan => command::scan::run().await,
+        Commands::Scan { no_prompt } => command::scan::run(no_prompt).await,
         Commands::Height { cm } => {
             let device = resolve_device()?;
             command::height::run(&device, cm).await
@@ -138,12 +158,79 @@ async fn main() -> Result<()> {
                 let device = resolve_device()?;
                 command::preset::go(&device, name).await
             }
-            PresetCmd::List => command::preset::list().await,
+            PresetCmd::List { json } => command::preset::list(json).await,
             PresetCmd::Delete { name } => command::preset::delete(name).await,
         },
-        Commands::Status => {
+        Commands::Status { json } => {
             let device = resolve_device()?;
-            command::status::run(&device).await
+            command::status::run(&device, json).await
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Cli, Commands, PresetCmd};
+    use clap::Parser;
+
+    #[test]
+    fn accepts_non_interactive_scan_flag() {
+        let cli = Cli::try_parse_from(["ergomate", "scan", "--no-prompt"]).expect("valid args");
+        assert!(matches!(cli.command, Commands::Scan { no_prompt: true }));
+    }
+
+    #[test]
+    fn rejects_invalid_height_during_parse() {
+        let err = Cli::try_parse_from(["ergomate", "height", "0"]).expect_err("invalid height");
+        assert!(err.to_string().contains("Height must be greater than 0 cm"));
+    }
+
+    #[test]
+    fn rejects_non_numeric_height_during_parse() {
+        let err =
+            Cli::try_parse_from(["ergomate", "height", "abc"]).expect_err("invalid height format");
+        assert!(err
+            .to_string()
+            .contains("`abc` is not a valid height in centimetres"));
+    }
+
+    #[test]
+    fn rejects_unrepresentable_height_during_parse() {
+        let err = Cli::try_parse_from(["ergomate", "height", "7000"])
+            .expect_err("height exceeds wire-format bounds");
+        assert!(err.to_string().contains("Height is too large"));
+    }
+
+    #[test]
+    fn rejects_invalid_preset_name_during_parse() {
+        let err = Cli::try_parse_from(["ergomate", "preset", "save", "bad name", "72"])
+            .expect_err("invalid preset name");
+        assert!(err.to_string().contains("Preset name must contain only"));
+    }
+
+    #[test]
+    fn accepts_device_override_for_height_command() {
+        let cli = Cli::try_parse_from(["ergomate", "--device", "Desk_1", "height", "72"])
+            .expect("valid args");
+        assert_eq!(cli.device.as_deref(), Some("Desk_1"));
+        assert!(matches!(cli.command, Commands::Height { cm: 72.0 }));
+    }
+
+    #[test]
+    fn supports_json_output_flags() {
+        let status_cli = Cli::try_parse_from(["ergomate", "status", "--json"]).expect("valid args");
+        assert!(matches!(
+            status_cli.command,
+            Commands::Status { json: true }
+        ));
+
+        let preset_list_cli =
+            Cli::try_parse_from(["ergomate", "preset", "list", "--json"]).expect("valid args");
+        assert!(matches!(
+            preset_list_cli.command,
+            Commands::Preset {
+                cmd: PresetCmd::List { json: true }
+            }
+        ));
     }
 }

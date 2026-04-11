@@ -9,9 +9,11 @@
 //! | macOS    | `~/Library/Application Support/ergomate/config.json` |
 //! | Windows  | `C:\Users\<user>\AppData\Roaming\ergomate\config.json` |
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+
+const CONFIG_SCHEMA_VERSION: u32 = 1;
 
 /// Top-level persistent configuration.
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -19,6 +21,19 @@ pub struct Config {
     /// The Bluetooth device name (or name fragment) to connect to.
     /// Set interactively via `ergomate scan` or overridden with `--device`.
     pub device: Option<String>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct VersionedConfig {
+    version: u32,
+    #[serde(default)]
+    device: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct LegacyConfig {
+    #[serde(default)]
+    device: Option<String>,
 }
 
 impl Config {
@@ -39,8 +54,7 @@ impl Config {
         }
         let content = std::fs::read_to_string(&path)
             .with_context(|| format!("Failed to read {}", path.display()))?;
-        serde_json::from_str(&content)
-            .with_context(|| format!("Failed to parse {}", path.display()))
+        Self::from_json_str(&content).with_context(|| format!("Failed to parse {}", path.display()))
     }
 
     /// Persist the config to disk, creating parent directories as needed.
@@ -49,8 +63,108 @@ impl Config {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        let content = serde_json::to_string_pretty(self)?;
+        let content = self.to_json_string()?;
         std::fs::write(&path, content)
             .with_context(|| format!("Failed to write {}", path.display()))
+    }
+
+    fn from_json_str(content: &str) -> Result<Self> {
+        let value: serde_json::Value = serde_json::from_str(content)?;
+        if let Some(raw_version) = value.get("version") {
+            let version = raw_version
+                .as_u64()
+                .with_context(|| "Config schema version must be an unsigned integer")?;
+            if version != u64::from(CONFIG_SCHEMA_VERSION) {
+                bail!(
+                    "Unsupported config schema version {} (supported: {})",
+                    version,
+                    CONFIG_SCHEMA_VERSION
+                );
+            }
+
+            let versioned: VersionedConfig = serde_json::from_value(value)?;
+            Ok(Self {
+                device: versioned.device,
+            })
+        } else {
+            let legacy: LegacyConfig = serde_json::from_value(value)?;
+            Ok(Self {
+                device: legacy.device,
+            })
+        }
+    }
+
+    fn to_json_string(&self) -> Result<String> {
+        serde_json::to_string_pretty(&VersionedConfig {
+            version: CONFIG_SCHEMA_VERSION,
+            device: self.device.clone(),
+        })
+        .map_err(Into::into)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Config, CONFIG_SCHEMA_VERSION};
+    use serde_json::json;
+
+    #[test]
+    fn loads_legacy_config_without_schema_version() {
+        let config = Config::from_json_str(r#"{"device":"BLT_F0B22D"}"#).unwrap();
+        assert_eq!(config.device.as_deref(), Some("BLT_F0B22D"));
+    }
+
+    #[test]
+    fn loads_versioned_config() {
+        let config = Config::from_json_str(r#"{"version":1,"device":"BLT_F0B22D"}"#).unwrap();
+        assert_eq!(config.device.as_deref(), Some("BLT_F0B22D"));
+    }
+
+    #[test]
+    fn loads_versioned_config_without_device() {
+        let config = Config::from_json_str(r#"{"version":1}"#).unwrap();
+        assert_eq!(config.device, None);
+    }
+
+    #[test]
+    fn rejects_unsupported_config_schema_version() {
+        let err = Config::from_json_str(r#"{"version":99,"device":"BLT_F0B22D"}"#).unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("Unsupported config schema version"));
+    }
+
+    #[test]
+    fn rejects_non_integer_config_schema_version() {
+        let err = Config::from_json_str(r#"{"version":"1","device":"BLT_F0B22D"}"#).unwrap_err();
+        assert!(err
+            .to_string()
+            .contains("Config schema version must be an unsigned integer"));
+    }
+
+    #[test]
+    fn saves_versioned_config_schema() {
+        let config = Config {
+            device: Some("BLT_F0B22D".into()),
+        };
+        let serialized = config.to_json_string().unwrap();
+        let value: serde_json::Value = serde_json::from_str(&serialized).unwrap();
+        assert_eq!(
+            value,
+            json!({
+                "version": CONFIG_SCHEMA_VERSION,
+                "device": "BLT_F0B22D"
+            })
+        );
+    }
+
+    #[test]
+    fn versioned_config_round_trip() {
+        let original = Config {
+            device: Some("BLT_F0B22D".into()),
+        };
+        let serialized = original.to_json_string().unwrap();
+        let reloaded = Config::from_json_str(&serialized).unwrap();
+        assert_eq!(reloaded.device, original.device);
     }
 }

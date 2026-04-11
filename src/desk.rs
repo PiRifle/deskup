@@ -41,11 +41,15 @@ impl DeskService {
         let peripheral = bluetooth::connect(device).await?;
         let write_char = bluetooth::write_characteristic(&peripheral)?;
         let notify_char = bluetooth::notify_characteristic(&peripheral)?;
-        
+
         // Enable notifications on the notify characteristic
         bluetooth::enable_notifications(&peripheral, &notify_char).await?;
-        
-        Ok(Self { peripheral, write_char, notify_char })
+
+        Ok(Self {
+            peripheral,
+            write_char,
+            notify_char,
+        })
     }
 
     /// Read the current desk height in centimetres.

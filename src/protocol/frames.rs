@@ -111,17 +111,26 @@ mod tests {
 
     #[test]
     fn stop_frame_bytes() {
-        assert_eq!(StopFrame.build(), [0xa5, 0x00, 0x00, 0xff, 0xff, 0x00, 0xff]);
+        assert_eq!(
+            StopFrame.build(),
+            [0xa5, 0x00, 0x00, 0xff, 0xff, 0x00, 0xff]
+        );
     }
 
     #[test]
     fn move_up_frame_bytes() {
-        assert_eq!(MoveUpFrame.build(), [0xa5, 0x00, 0x40, 0xbf, 0xff, 0x00, 0xff]);
+        assert_eq!(
+            MoveUpFrame.build(),
+            [0xa5, 0x00, 0x40, 0xbf, 0xff, 0x00, 0xff]
+        );
     }
 
     #[test]
     fn move_down_frame_bytes() {
-        assert_eq!(MoveDownFrame.build(), [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff]);
+        assert_eq!(
+            MoveDownFrame.build(),
+            [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff]
+        );
     }
 
     #[test]
@@ -181,7 +190,10 @@ mod tests {
     #[test]
     fn xor_checksum_trait() {
         // bytes[2..=6] for the 90cm packet: 01 03 84 00 00 -> XOR -> 86
-        assert_eq!(SetHeightFrame::checksum(&[0x01, 0x03, 0x84, 0x00, 0x00]), 0x86);
+        assert_eq!(
+            SetHeightFrame::checksum(&[0x01, 0x03, 0x84, 0x00, 0x00]),
+            0x86
+        );
     }
 
     #[test]
@@ -201,4 +213,3 @@ mod tests {
         assert_eq!(parse_height_notification(b"   4"), None);
     }
 }
-
