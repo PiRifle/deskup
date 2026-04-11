@@ -2,8 +2,8 @@
 
 use anyhow::Result;
 
-use crate::desk::DeskService;
 use super::height_util;
+use crate::desk::DeskService;
 
 pub async fn run(device: &str, cm: f32) -> Result<()> {
     let service = DeskService::connect(device).await?;

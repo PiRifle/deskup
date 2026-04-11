@@ -1,6 +1,6 @@
 //! BLE adapter management and device discovery.
 
-use anyhow::{Context, Result};
+use anyhow::{anyhow, Context, Result};
 use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter};
 use btleplug::platform::{Manager, Peripheral};
 use log::{debug, info};
@@ -8,7 +8,7 @@ use std::time::Duration;
 use tokio::time;
 
 // ---------------------------------------------------------------------------
-// GATT UUIDs — from actual device scan (docs/protocol.md may have errors)
+// GATT UUIDs validated from device scan captures.
 // ---------------------------------------------------------------------------
 
 /// GATT service UUID advertised by the desk.
@@ -16,12 +16,10 @@ use tokio::time;
 pub const DESK_SERVICE_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 
 /// Write-without-response characteristic UUID (host → desk).
-/// Note: Protocol docs listed 0xff13 as write, but on this device 0xff02 is write
 pub const WRITE_CHAR_UUID: &str = "0000ff02-0000-1000-8000-00805f9b34fb";
 
 /// Notify characteristic UUID (desk → host) for height notifications.
-/// The protocol docs incorrectly listed 0xff02 as notify, but on this device
-/// 0xff01 has NOTIFY property and appears to be the height notification source.
+/// `0xff01` has NOTIFY property and is the height notification source.
 pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 
 // ---------------------------------------------------------------------------
@@ -31,20 +29,21 @@ pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 /// Scan for BLE peripherals and filter to only those with desk GATT characteristics.
 /// Uses name pattern matching (BLT_*) to quickly identify desks, then validates with GATT check.
 pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
-    let manager = Manager::new().await.context("Failed to create BLE manager")?;
+    let manager = Manager::new()
+        .await
+        .context("Failed to create BLE manager")?;
     let adapters = manager
         .adapters()
         .await
         .context("Failed to list BLE adapters")?;
 
-    if adapters.is_empty() {
-        return Err(anyhow::anyhow!("No Bluetooth adapters found"));
-    }
-
-    let adapter = adapters.into_iter().next().unwrap();
+    let adapter = adapters
+        .into_iter()
+        .next()
+        .ok_or_else(|| anyhow!("No Bluetooth adapters found"))?;
 
     info!("Scanning for BLE devices (filter: {:?})…", name_filter);
-    
+
     // Start scan
     adapter
         .start_scan(ScanFilter::default())
@@ -52,26 +51,26 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
         .context("Failed to start BLE scan")?;
 
     info!("Scan started, discovering devices...");
-    
+
     // Scan for 6 seconds to give devices time to advertise
     // We check devices as they appear
     let scan_duration = Duration::from_secs(6);
     let check_interval = Duration::from_millis(500);
     let mut last_count = 0;
     let start = time::Instant::now();
-    
+
     while start.elapsed() < scan_duration {
         let peripherals = adapter
             .peripherals()
             .await
             .context("Failed to list peripherals")?;
-        
+
         let new_count = peripherals.len();
         if new_count > last_count {
             debug!("Discovered {} device(s) so far", new_count);
             last_count = new_count;
         }
-        
+
         time::sleep(check_interval).await;
     }
 
@@ -87,7 +86,7 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     let _ = adapter.stop_scan().await;
 
     let mut matches = Vec::new();
-    
+
     if peripherals.is_empty() {
         info!("No peripherals found during scan");
         return Ok(matches);
@@ -100,7 +99,7 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
             if let Some(props) = p.properties().await.ok().flatten() {
                 let name = props.local_name.unwrap_or_default();
                 debug!("Found device: {} ({})", name, props.address);
-                
+
                 // Apply user name filter if provided
                 if !name_filter.is_empty()
                     && !name.to_lowercase().contains(&name_filter.to_lowercase())
@@ -112,7 +111,7 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                 // Pre-filter by Telink desk name pattern (BLT_* devices)
                 // This quickly excludes non-desk devices without a connection attempt
                 let looks_like_desk = name.starts_with("BLT_");
-                
+
                 if !looks_like_desk {
                     debug!("Device '{}' doesn't match desk name pattern (BLT_*)", name);
                     return None;
@@ -128,7 +127,10 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                         Some((p, name))
                     }
                     Ok(Ok(false)) => {
-                        debug!("Device '{}' looks like desk but has wrong GATT structure", name);
+                        debug!(
+                            "Device '{}' looks like desk but has wrong GATT structure",
+                            name
+                        );
                         None
                     }
                     Ok(Err(e)) => {
@@ -136,7 +138,10 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                         None
                     }
                     Err(_) => {
-                        debug!("Timeout validating device '{}' (device may be unresponsive)", name);
+                        debug!(
+                            "Timeout validating device '{}' (device may be unresponsive)",
+                            name
+                        );
                         None
                     }
                 }
@@ -148,10 +153,8 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
 
     // Run all validations concurrently
     let results = futures::future::join_all(validation_futures).await;
-    for result in results {
-        if let Some((p, _name)) = result {
-            matches.push(p);
-        }
+    for (p, _name) in results.into_iter().flatten() {
+        matches.push(p);
     }
 
     Ok(matches)
@@ -162,32 +165,51 @@ async fn is_desk_device(p: &Peripheral) -> Result<bool> {
     debug!("Attempting to connect to device...");
     p.connect().await.context("Failed to connect")?;
     debug!("Connected, discovering services...");
-    
-    p.discover_services().await.context("Failed to discover services")?;
+
+    p.discover_services()
+        .await
+        .context("Failed to discover services")?;
     debug!("Services discovered");
-    
+
     let has_desk_chars = has_desk_characteristics(p);
     debug!("Desk characteristics check: {}", has_desk_chars);
-    
-    // Disconnect 
+
+    // Disconnect
     let _ = p.disconnect().await;
-    
+
     Ok(has_desk_chars)
 }
 
 /// Check if a peripheral has the required desk GATT characteristics.
 fn has_desk_characteristics(peripheral: &Peripheral) -> bool {
-    use std::str::FromStr;
     use uuid::Uuid;
 
-    let write_uuid = Uuid::from_str(WRITE_CHAR_UUID).unwrap();
-    let notify_uuid = Uuid::from_str(NOTIFY_CHAR_UUID).unwrap();
+    let write_uuid = match Uuid::parse_str(WRITE_CHAR_UUID) {
+        Ok(uuid) => uuid,
+        Err(e) => {
+            debug!(
+                "Invalid write characteristic UUID '{}': {}",
+                WRITE_CHAR_UUID, e
+            );
+            return false;
+        }
+    };
+    let notify_uuid = match Uuid::parse_str(NOTIFY_CHAR_UUID) {
+        Ok(uuid) => uuid,
+        Err(e) => {
+            debug!(
+                "Invalid notify characteristic UUID '{}': {}",
+                NOTIFY_CHAR_UUID, e
+            );
+            return false;
+        }
+    };
 
     let has_write = peripheral
         .characteristics()
         .iter()
         .any(|c| c.uuid == write_uuid);
-    
+
     let has_notify = peripheral
         .characteristics()
         .iter()
@@ -202,20 +224,22 @@ fn has_desk_characteristics(peripheral: &Peripheral) -> bool {
 /// This directly looks for a device in the already-discovered peripherals,
 /// or performs a quick scan if nothing is available.
 pub async fn connect(name_filter: &str) -> Result<Peripheral> {
-    let manager = Manager::new().await.context("Failed to create BLE manager")?;
+    let manager = Manager::new()
+        .await
+        .context("Failed to create BLE manager")?;
     let adapters = manager
         .adapters()
         .await
         .context("Failed to list BLE adapters")?;
 
-    if adapters.is_empty() {
-        return Err(anyhow::anyhow!("No Bluetooth adapters found"));
-    }
-
-    let adapter = adapters.into_iter().next().unwrap();
+    let adapter = adapters
+        .into_iter()
+        .next()
+        .ok_or_else(|| anyhow!("No Bluetooth adapters found"))?;
+    let name_filter_lower = name_filter.to_lowercase();
 
     info!("Looking for device: {:?}", name_filter);
-    
+
     // First, check already-discovered peripherals (instant, no scan)
     let peripherals = adapter
         .peripherals()
@@ -226,26 +250,21 @@ pub async fn connect(name_filter: &str) -> Result<Peripheral> {
     for p in peripherals {
         if let Some(props) = p.properties().await.ok().flatten() {
             let name = props.local_name.unwrap_or_default();
-            if name_filter.is_empty() || name.to_lowercase().contains(&name_filter.to_lowercase()) {
+            if name_filter.is_empty() || name.to_lowercase().contains(&name_filter_lower) {
                 info!("Found device '{}' in cache, connecting…", name);
-                p.connect()
-                    .await
-                    .context("Failed to connect to desk")?;
+                p.connect().await.context("Failed to connect to desk")?;
 
                 p.discover_services()
                     .await
                     .context("Failed to discover GATT services")?;
 
                 info!("Connected and services discovered.");
-                
+
                 debug!("Available characteristics on device:");
                 for chars in p.characteristics() {
-                    debug!(
-                        "  UUID: {}, Properties: {:?}",
-                        chars.uuid, chars.properties
-                    );
+                    debug!("  UUID: {}, Properties: {:?}", chars.uuid, chars.properties);
                 }
-                
+
                 return Ok(p);
             }
         }
@@ -253,7 +272,7 @@ pub async fn connect(name_filter: &str) -> Result<Peripheral> {
 
     // Device not found in cache, do a quick scan
     info!("Device not in cache, scanning for 3 seconds…");
-    
+
     adapter
         .start_scan(ScanFilter::default())
         .await
@@ -270,20 +289,18 @@ pub async fn connect(name_filter: &str) -> Result<Peripheral> {
     let _ = adapter.stop_scan().await;
 
     // Find matching device
-    let peripheral = peripherals
-        .into_iter()
-        .find(|p| {
-            // Synchronous check - just match by name
-            futures::executor::block_on(async {
-                if let Some(props) = p.properties().await.ok().flatten() {
-                    let name = props.local_name.unwrap_or_default();
-                    name_filter.is_empty() || name.to_lowercase().contains(&name_filter.to_lowercase())
-                } else {
-                    false
-                }
-            })
-        })
-        .with_context(|| format!("No device matching {:?} found", name_filter))?;
+    let mut matched = None;
+    for p in peripherals {
+        if let Some(props) = p.properties().await.ok().flatten() {
+            let name = props.local_name.unwrap_or_default();
+            if name_filter.is_empty() || name.to_lowercase().contains(&name_filter_lower) {
+                matched = Some(p);
+                break;
+            }
+        }
+    }
+    let peripheral =
+        matched.with_context(|| format!("No device matching {:?} found", name_filter))?;
 
     info!("Connecting to desk…");
     peripheral
@@ -297,15 +314,12 @@ pub async fn connect(name_filter: &str) -> Result<Peripheral> {
         .context("Failed to discover GATT services")?;
 
     info!("Connected and services discovered.");
-    
+
     debug!("Available characteristics on device:");
     for chars in peripheral.characteristics() {
-        debug!(
-            "  UUID: {}, Properties: {:?}",
-            chars.uuid, chars.properties
-        );
+        debug!("  UUID: {}, Properties: {:?}", chars.uuid, chars.properties);
     }
-    
+
     Ok(peripheral)
 }
 
@@ -322,7 +336,7 @@ pub async fn disconnect(peripheral: &Peripheral) -> Result<()> {
 const CCCD_UUID: &str = "00002902-0000-1000-8000-00805f9b34fb";
 
 /// Enable notifications on the notify characteristic.
-/// 
+///
 /// Some BLE stacks (e.g., BlueZ with certain configurations) may not populate
 /// descriptors in the characteristic object. In such cases, we skip manual CCCD
 /// configuration and rely on the btleplug subscribe() implementation to handle it.
@@ -347,7 +361,10 @@ pub async fn enable_notifications(
         match peripheral.write_descriptor(cccd, &[0x01, 0x00]).await {
             Ok(_) => debug!("Successfully wrote to CCCD descriptor"),
             Err(e) => {
-                debug!("CCCD write failed (may not be writable): {}. Continuing anyway.", e);
+                debug!(
+                    "CCCD write failed (may not be writable): {}. Continuing anyway.",
+                    e
+                );
             }
         }
     } else {
@@ -370,8 +387,7 @@ fn find_characteristic(
 ) -> Result<btleplug::api::Characteristic> {
     use std::str::FromStr;
     use uuid::Uuid;
-    let uuid = Uuid::from_str(uuid_str)
-        .with_context(|| format!("Invalid UUID: {uuid_str}"))?;
+    let uuid = Uuid::from_str(uuid_str).with_context(|| format!("Invalid UUID: {uuid_str}"))?;
     peripheral
         .characteristics()
         .into_iter()
@@ -379,13 +395,12 @@ fn find_characteristic(
         .with_context(|| format!("Characteristic {uuid} not found on device"))
 }
 
-/// Return the write-without-response characteristic (`0xff13`).
+/// Return the write-without-response characteristic (`0xff02`).
 pub fn write_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Characteristic> {
     find_characteristic(peripheral, WRITE_CHAR_UUID)
 }
 
-/// Return the notify characteristic (`0xff02`).
+/// Return the notify characteristic (`0xff01`).
 pub fn notify_characteristic(peripheral: &Peripheral) -> Result<btleplug::api::Characteristic> {
     find_characteristic(peripheral, NOTIFY_CHAR_UUID)
 }
-

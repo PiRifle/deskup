@@ -5,6 +5,11 @@ edition = "2021"
 description = "CLI tool to control AOKE Bluetooth desks"
 license = "MIT"
 authors = ["Piotr Czirnia"]
+repository = "https://github.com/PiRifle/ergomate-cli"
+homepage = "https://github.com/PiRifle/ergomate-cli"
+keywords = ["bluetooth", "standing-desk", "cli", "ble"]
+categories = ["command-line-utilities"]
+readme = "README.md"
 
 # See https://doc.rust-lang.org/cargo/reference/manifest.html for keys and their definitions
 
@@ -37,4 +42,3 @@ indicatif = "0.18"
 dirs = "6"
 # Interactive CLI prompts (device selection in scan)
 dialoguer = "0.12"
-

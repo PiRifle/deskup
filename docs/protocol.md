@@ -35,8 +35,8 @@ used between the AOKE desk's companion app and the desk controller.
 
 | UUID (16-bit) | UUID (128-bit) | Properties | Handle | Description |
 |---------------|----------------|------------|--------|-------------|
-| `0xff13` | `0000ff13-0000-1000-8000-00805f9b34fb` | Write No Resp | `0x0018` | Command write |
-| `0xff02` | `0000ff02-0000-1000-8000-00805f9b34fb` | Notify | `0x0015` | Height / status updates |
+| `0xff02` | `0000ff02-0000-1000-8000-00805f9b34fb` | Write No Resp | observed | Command write |
+| `0xff01` | `0000ff01-0000-1000-8000-00805f9b34fb` | Notify | observed | Height / status updates |
 
 ### Descriptors
 
@@ -173,18 +173,14 @@ a6 a8 01 03 84 00 00 86 ff
 
 ---
 
-### 4.3 Preset Recall
+### 4.3 Preset Recall (protocol-level)
 
-**Status:** Confirmed (desk-side storage, user-configured)
+**Status:** Confirmed as protocol capability
 
 **Overview:**
-Presets (1–4) are stored entirely on the desk hardware. The companion app provides an initial setup form that calculates preset heights, which users manually apply to the desk. Once set, presets can be recalled via BLE command.
-
-**User Workflow:**
-1. Initial app installation presents a form to calculate and configure preset heights
-2. User manually applies these heights to the desk (via physical buttons or desk interface)
-3. Desk stores presets in local memory
-4. `ergomate preset <N>` sends a recall command to trigger the desk's stored preset
+Preset recall commands exist at the BLE protocol level and target desk-side preset slots.
+The current `ergomate-cli` command surface does **not** expose protocol preset recall; it
+stores named presets locally and sends absolute-height commands.
 
 **BLE Command Format:**
 ```
@@ -259,7 +255,7 @@ fn calculate_checksum(cmd: &[u8; 9]) -> u8 {
 ## 7. Summary of Findings
 
 ###  Confirmed (100% confidence)
-- [x] **GATT UUIDs** - Service: 0xff01, Write: 0xff13, Notify: 0xff02 (see §2)
+- [x] **GATT UUIDs** - Service: 0xff01, Write: 0xff02, Notify: 0xff01 (see §2)
 - [x] **Movement commands** - Stop, Up, Down all working (see §4.1)
 - [x] **Absolute height command** - Can set any height in valid range (see §4.2)
 - [x] **Height notifications** - ASCII format, ~10 Hz update rate (see §5)
@@ -299,8 +295,8 @@ fn calculate_checksum(cmd: &[u8; 9]) -> u8 {
 1. Scan for device by MAC address: `a4:c1:38:f0:b2:2d`
 2. Connect to device
 3. Discover service `0xff01`
-4. Get write characteristic `0xff13` (handle `0x0018`)
-5. Get notify characteristic `0xff02` (handle `0x0015`)
+4. Get write characteristic `0xff02`
+5. Get notify characteristic `0xff01`
 6. Write `0x01 0x00` to CCCD (handle `0x0016`) to enable notifications
 7. Subscribe to notifications to receive height updates
 
@@ -361,4 +357,3 @@ fn parse_height_notification(data: &[u8]) -> Option<f32> {
 For detailed analysis and action mapping, see:
 - `docs/reverse_engineering.md` - RE methodology
 - Session analysis reports in `.copilot/session-state/` - Detailed findings
-

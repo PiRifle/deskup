@@ -1,37 +1,38 @@
 //! `ergomate scan` — list nearby BLE devices and optionally select one.
 //!
-//! Shows a spinning progress indicator during the 5-second scan window and displays
+//! Shows a spinning progress indicator during the scan window and displays
 //! devices as they're discovered. If a TTY is attached, the user is prompted to pick
 //! a device from the list; the selected device name is written to the persistent config
 //! so subsequent commands can connect without requiring a `--device` flag.
 
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use btleplug::api::Peripheral as _;
 use dialoguer::{theme::ColorfulTheme, Select};
 use indicatif::ProgressBar;
+use std::io::IsTerminal;
 use std::time::Duration;
 
 use crate::bluetooth;
 use crate::config::Config;
 
-pub async fn run() -> Result<()> {
+pub async fn run(no_prompt: bool) -> Result<()> {
     println!("Scanning for Bluetooth devices...\n");
-    
+
     // Show spinner during scan
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         indicatif::ProgressStyle::default_spinner()
             .tick_strings(&["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"])
             .template("{spinner:.cyan} {msg}")
-            .unwrap(),
+            .context("Failed to configure scan spinner style")?,
     );
-    spinner.set_message("Scanning (5 seconds)...");
+    spinner.set_message("Scanning...");
     spinner.enable_steady_tick(Duration::from_millis(80));
-    
+
     let devices = bluetooth::scan_for_devices("").await?;
-    
+
     spinner.finish_and_clear();
-    
+
     if devices.is_empty() {
         println!("No Bluetooth desk devices found.");
         return Ok(());
@@ -41,7 +42,7 @@ pub async fn run() -> Result<()> {
 
     let mut names: Vec<String> = Vec::new();
     let mut addrs: Vec<String> = Vec::new();
-    
+
     for d in &devices {
         if let Some(props) = d.properties().await? {
             let name = props.local_name.unwrap_or_else(|| "(unnamed)".into());
@@ -54,6 +55,17 @@ pub async fn run() -> Result<()> {
 
     if names.is_empty() {
         return Ok(());
+    }
+
+    if no_prompt {
+        println!("Skipping default-device selection (--no-prompt).");
+        return Ok(());
+    }
+
+    if !std::io::stdin().is_terminal() {
+        bail!(
+            "Device selection requires an interactive terminal. Use `ergomate scan --no-prompt` for non-interactive usage."
+        );
     }
 
     // Create items showing name and address
