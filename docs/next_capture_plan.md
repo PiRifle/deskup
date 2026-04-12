@@ -133,37 +133,14 @@ Once you have new captures, I can help analyze:
 
 ---
 
-##  Quick Test Script
+##  Quick Test Procedure (CLI)
 
-For quick testing without full capture, you can use this Python script:
+For quick validation without a full capture session:
 
-```python
-import asyncio
-from bleak import BleakClient
-
-MAC = "a4:c1:38:f0:b2:2d"
-WRITE_CHAR = "0000ff13-0000-1000-8000-00805f9b34fb"
-NOTIFY_CHAR = "0000ff02-0000-1000-8000-00805f9b34fb"
-
-def notification_handler(sender, data):
-    height = int(data.decode('ascii')) / 10
-    print(f"Height: {height:.1f} cm")
-
-async def test_byte7():
-    async with BleakClient(MAC) as client:
-        await client.start_notify(NOTIFY_CHAR, notification_handler)
-        
-        # Test same height 5 times
-        for i in range(5):
-            cmd = bytes([0xa6, 0xa8, 0x01, 0x03, 0x84, 0x00, 0x00, 0xff, 0xff])
-            print(f"\nSending command {i+1}: {cmd.hex(' ')}")
-            await client.write_gatt_char(WRITE_CHAR, cmd, response=False)
-            await asyncio.sleep(15)
-        
-        await asyncio.sleep(2)
-
-asyncio.run(test_byte7())
-```
+1. Use `ergomate scan` to confirm the desk connection.
+2. Run repeated `ergomate height <cm>` commands at the same target height.
+3. Record whether resulting notifications and motion behavior stay consistent
+   across identical commands.
 
 ---
 

@@ -252,5 +252,5 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## Acknowledgments
 
 - Built with [btleplug](https://github.com/deviceplug/btleplug) for cross-platform BLE support
-- Reverse engineering tools: Wireshark, ADB, Jupyter notebooks
+- Reverse engineering tools: Wireshark and ADB
 - Created as an experiment with GitHub Copilot

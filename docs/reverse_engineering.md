@@ -11,9 +11,8 @@ desk's Bluetooth Low Energy protocol using the tools in this repository.
 graph TD
     A["Android phone<br/>companion app"] -->|Bluetooth HCI<br/>snoop log| B["ADB pull"]
     B -->|captures/*.log| C["Wireshark<br/>packet analyzer"]
-    C -->|ATT packet CSV| D["notebooks/<br/>01_capture_analysis.ipynb"]
-    D -->|Analysis| E["docs/protocol.md"]
-    E -->|Implementation| F["src/protocol/frames.rs"]
+    C -->|ATT packet CSV| D["docs/protocol.md"]
+    D -->|Implementation| E["src/protocol/frames.rs"]
 ```
 
 ---
@@ -29,12 +28,6 @@ graph TD
 - [Android SDK Platform Tools](https://developer.android.com/studio/releases/platform-tools) — provides `adb`
 - [Wireshark](https://www.wireshark.org/) — packet analyser
 - [RustRover](https://www.jetbrains.com/rust/) — Rust IDE
-- Python ≥ 3.11 with Jupyter Lab
-
-```bash
-# Install Python dependencies
-pip install -r notebooks/requirements.txt
-```
 
 ---
 
@@ -92,20 +85,14 @@ Key things to identify:
 
 ---
 
-## Step 6 — Decode frames in the notebook
+## Step 6 — Decode frames from the exported CSV
 
-Open `notebooks/01_capture_analysis.ipynb` in JupyterLab:
-
-```bash
-jupyter lab
-```
-
-Follow the cells to:
-- Load the exported CSV.
+Use the CSV exported from Wireshark to:
 - Filter write and notify packets.
 - Extract payload bytes.
 - Correlate payload values with known heights.
 - Identify the checksum algorithm.
+- Record confirmed values directly in `docs/protocol.md`.
 
 ---
 

@@ -104,20 +104,16 @@ wireshark "captures/${SESSION}.log"
 
 - **Display filter:** `att` — shows only ATT (Attribute Protocol) packets.
 - See `capture/wireshark/README.md` for recommended filters, GATT attribute
-  table, and the export-to-CSV workflow used by the analysis notebook.
+  table, and the export-to-CSV workflow used for protocol documentation.
 
 ---
 
-## Step 6 — Analyze with the Notebook
+## Step 6 — Analyze the exported CSV
 
-```bash
-cd notebooks
-pip install -r requirements.txt
-jupyter lab
-```
-
-Open `01_capture_analysis.ipynb`, set `CSV_PATH` to your exported CSV, and run
-all cells to separate write/notify packets and plot height-over-time.
+Use the CSV export from Wireshark to:
+1. Separate write and notify packets.
+2. Compare payload bytes across repeated actions.
+3. Document confirmed command fields and UUIDs in `docs/protocol.md`.
 
 ---
 

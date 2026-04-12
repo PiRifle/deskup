@@ -13,6 +13,7 @@ venv/
 # ── Captures ──────────────────────────────────────────────────────────────────
 # Raw HCI snoop logs can be large — keep out of git.
 # Add specific files when you want to share a sanitised capture.
+captures/bluetooth/
 captures/*.log
 captures/*.pcap
 captures/*.pcapng
