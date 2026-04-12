@@ -1,7 +1,0 @@
-pyserial
-pandas
-matplotlib
-numpy
-jupyterlab
-# BLE scanning and packet sending (cross-platform, used for interactive testing)
-bleak

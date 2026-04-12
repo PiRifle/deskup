@@ -37,7 +37,7 @@ Replace `AA:BB:CC:DD:EE:FF` with the desk's actual MAC address.
 2. **File → Export Packet Dissections → As CSV…**
 3. Select **Packet details**: *All expanded*, then save to
    `captures/<session>_att.csv`.
-4. Load the CSV in `notebooks/01_capture_analysis.ipynb`.
+4. Use the CSV to map command payloads and record findings in `docs/protocol.md`.
 
 ## Key GATT attributes to look for
 

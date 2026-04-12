@@ -12,8 +12,8 @@ After you have exported a Wireshark CSV from an HCI capture, ask an agent to:
 
 - Parse the `Info` / payload columns and cluster repeated byte sequences.
 - Suggest candidate frame boundaries given the `[START: 0xF1]` framing byte.
-- Map payload bytes to known heights (cm) by correlating with the
-  height-over-time plot produced by `notebooks/01_capture_analysis.ipynb`.
+- Map payload bytes to known heights (cm) by correlating with your recorded
+  test actions.
 - Fill in the `TODO` fields in `docs/protocol.md` (handle numbers, UUID
   values, per-command byte maps).
 
@@ -56,18 +56,7 @@ Keep the XOR checksum logic and the existing test structure intact.
 
 ---
 
-## 3. Jupyter notebook analysis
-
-**When to use an agent:**  
-Ask an agent to extend `notebooks/01_capture_analysis.ipynb` to:
-
-- Add a new cell that groups packets by `CMD` byte and prints a summary table.
-- Plot payload byte[N] vs. height for each command to identify encoding.
-- Export a `captures/<session>_decoded.json` with human-readable frame fields.
-
----
-
-## 4. Documentation updates
+## 3. Documentation updates
 
 **When to use an agent:**  
 After implementing a new command, ask an agent to:
@@ -78,24 +67,11 @@ After implementing a new command, ask an agent to:
 
 ---
 
-## 5. BLE interactive testing (Python)
+## 4. BLE interactive testing (CLI)
 
 **When to use an agent:**  
-Using `bleak` (see `notebooks/requirements.txt`), ask an agent to write a
-short Python script that:
-
-- Scans for the desk by service UUID.
-- Sends raw frame bytes and prints notifications received in response.
-- Useful for validating protocol hypotheses before wiring them into the Rust
-  CLI.
-
-**Suggested prompt template:**
-
-```
-Using the `bleak` library and the frame format in docs/protocol.md, write a
-Python script that connects to the desk (MAC: <MAC>) and sends a height
-command for 72.0 cm, then prints any BLE notifications received.
-```
+Ask an agent to generate reproducible CLI command sequences (scan, status,
+height, presets) that validate protocol hypotheses and expected notifications.
 
 ---
 
