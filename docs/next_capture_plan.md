@@ -137,8 +137,8 @@ Once you have new captures, I can help analyze:
 
 For quick validation without a full capture session:
 
-1. Use `ergomate scan` to confirm the desk connection.
-2. Run repeated `ergomate height <cm>` commands at the same target height.
+1. Use `deskup scan` to confirm the desk connection.
+2. Run repeated `deskup height <cm>` commands at the same target height.
 3. Record whether resulting notifications and motion behavior stay consistent
    across identical commands.
 

@@ -3,7 +3,7 @@
 Use this checklist as the **single release gate** for a General Availability (GA) release.
 If any required criterion fails, the release is blocked.
 
-Scope: `ergomate-cli` tagged stable releases (for example `v1.0.0` and later stable majors/minors).
+Scope: `deskup` tagged stable releases (for example `v1.0.0` and later stable majors/minors).
 
 ## How to use this gate
 
@@ -20,8 +20,8 @@ Scope: `ergomate-cli` tagged stable releases (for example `v1.0.0` and later sta
 
 | ID | Required criterion | Pass condition | Repo source(s) | Status | Evidence |
 |---|---|---|---|---|---|
-| UX-1 | CLI command surface is stable and documented | `ergomate [scan\|height\|preset\|status]` and global flags in `src/main.rs` match README Usage/Examples | `src/main.rs`, `README.md` | ☐ PASS ☐ FAIL | |
-| UX-2 | Script-safe behavior is available and preserved | `ergomate scan --no-prompt` works and remains documented for non-interactive use | `src/main.rs`, `README.md` | ☐ PASS ☐ FAIL | |
+| UX-1 | CLI command surface is stable and documented | `deskup [scan\|height\|preset\|status]` and global flags in `src/main.rs` match README Usage/Examples | `src/main.rs`, `README.md` | ☐ PASS ☐ FAIL | |
+| UX-2 | Script-safe behavior is available and preserved | `deskup scan --no-prompt` works and remains documented for non-interactive use | `src/main.rs`, `README.md` | ☐ PASS ☐ FAIL | |
 | UX-3 | Machine-readable outputs are preserved | `status --json` and `preset list --json` behavior remains backward-compatible for same major version | `src/main.rs`, `README.md`, `src/command/preset.rs` | ☐ PASS ☐ FAIL | |
 | UX-4 | Input validation contract is explicit | Invalid height/preset inputs fail with actionable errors; parser/validator tests pass | `src/main.rs`, `src/command/height_util.rs`, `src/command/preset.rs` | ☐ PASS ☐ FAIL | |
 | UX-5 | GA messaging is accurate | README/disclaimer/support text does not conflict with a production GA claim | `README.md` | ☐ PASS ☐ FAIL | |
@@ -91,4 +91,3 @@ All required approvers must sign. One person may hold multiple roles only if exp
 | QA/CI owner |  |  |  |  |
 | Security owner |  |  |  |  |
 | Maintainer of record |  |  |  |  |
-

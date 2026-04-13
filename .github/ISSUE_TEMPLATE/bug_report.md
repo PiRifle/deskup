@@ -12,14 +12,14 @@ A clear description of what the bug is.
 
 ## Steps to Reproduce
 
-1. Run command: `ergomate ...`
+1. Run command: `deskup ...`
 2. Observe behavior: ...
 3. Expected vs actual result
 
 ## Environment
 
 - **OS**: [e.g., Ubuntu 22.04, macOS 14.0, Windows 11]
-- **ergomate version**: [run `ergomate --version`]
+- **deskup version**: [run `deskup --version`]
 - **Desk model/brand**: [e.g., Ergomate, FlexiSpot]
 - **Bluetooth adapter**: [built-in / USB dongle]
 
@@ -28,7 +28,7 @@ A clear description of what the bug is.
 Please run with verbose logging and attach the output:
 
 ```bash
-ergomate -vv [your command here]
+deskup -vv [your command here]
 ```
 
 <details>

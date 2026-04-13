@@ -1,4 +1,4 @@
-//! ergomate-cli — control AOKE Bluetooth desks from the command line.
+//! deskup — control AOKE Bluetooth desks from the command line.
 //!
 //! # Architecture
 //!
@@ -23,12 +23,12 @@ use crate::core::{Config, DeskConnectionTarget};
 // CLI definition
 // ---------------------------------------------------------------------------
 
-/// ergomate — control your AOKE Bluetooth desk
+/// deskup — control your AOKE Bluetooth desk
 #[derive(Parser, Debug)]
 #[command(author, version, about, long_about = None)]
 struct Cli {
     /// Bluetooth device name to connect to (partial match).
-    /// If omitted, the device saved via `ergomate scan` is used.
+    /// If omitted, the device saved via `deskup scan` is used.
     #[arg(short, long)]
     device: Option<String>,
 
@@ -137,13 +137,13 @@ async fn main() -> Result<()> {
             .map(DeskConnectionTarget::SavedBinding)
             .ok_or_else(|| {
                 anyhow::anyhow!(
-                    "No saved device binding. Run `ergomate scan` to select a device, \
+                    "No saved device binding. Run `deskup scan` to select a device, \
                  or pass --device <NAME>."
                 )
             })
     };
 
-    info!("ergomate-cli starting");
+    info!("deskup starting");
 
     match cli.command {
         Commands::Scan { no_prompt } => commands::scan::run(no_prompt).await,
@@ -174,20 +174,20 @@ mod tests {
 
     #[test]
     fn accepts_non_interactive_scan_flag() {
-        let cli = Cli::try_parse_from(["ergomate", "scan", "--no-prompt"]).expect("valid args");
+        let cli = Cli::try_parse_from(["deskup", "scan", "--no-prompt"]).expect("valid args");
         assert!(matches!(cli.command, Commands::Scan { no_prompt: true }));
     }
 
     #[test]
     fn rejects_invalid_height_during_parse() {
-        let err = Cli::try_parse_from(["ergomate", "height", "0"]).expect_err("invalid height");
+        let err = Cli::try_parse_from(["deskup", "height", "0"]).expect_err("invalid height");
         assert!(err.to_string().contains("Height must be greater than 0 cm"));
     }
 
     #[test]
     fn rejects_non_numeric_height_during_parse() {
         let err =
-            Cli::try_parse_from(["ergomate", "height", "abc"]).expect_err("invalid height format");
+            Cli::try_parse_from(["deskup", "height", "abc"]).expect_err("invalid height format");
         assert!(err
             .to_string()
             .contains("`abc` is not a valid height in centimetres"));
@@ -195,21 +195,21 @@ mod tests {
 
     #[test]
     fn rejects_unrepresentable_height_during_parse() {
-        let err = Cli::try_parse_from(["ergomate", "height", "7000"])
+        let err = Cli::try_parse_from(["deskup", "height", "7000"])
             .expect_err("height exceeds wire-format bounds");
         assert!(err.to_string().contains("Height is too large"));
     }
 
     #[test]
     fn rejects_invalid_preset_name_during_parse() {
-        let err = Cli::try_parse_from(["ergomate", "preset", "save", "bad name", "72"])
+        let err = Cli::try_parse_from(["deskup", "preset", "save", "bad name", "72"])
             .expect_err("invalid preset name");
         assert!(err.to_string().contains("Preset name must contain only"));
     }
 
     #[test]
     fn accepts_device_override_for_height_command() {
-        let cli = Cli::try_parse_from(["ergomate", "--device", "Desk_1", "height", "72"])
+        let cli = Cli::try_parse_from(["deskup", "--device", "Desk_1", "height", "72"])
             .expect("valid args");
         assert_eq!(cli.device.as_deref(), Some("Desk_1"));
         assert!(matches!(cli.command, Commands::Height { cm: 72.0 }));
@@ -217,14 +217,14 @@ mod tests {
 
     #[test]
     fn supports_json_output_flags() {
-        let status_cli = Cli::try_parse_from(["ergomate", "status", "--json"]).expect("valid args");
+        let status_cli = Cli::try_parse_from(["deskup", "status", "--json"]).expect("valid args");
         assert!(matches!(
             status_cli.command,
             Commands::Status { json: true }
         ));
 
         let preset_list_cli =
-            Cli::try_parse_from(["ergomate", "preset", "list", "--json"]).expect("valid args");
+            Cli::try_parse_from(["deskup", "preset", "list", "--json"]).expect("valid args");
         assert!(matches!(
             preset_list_cli.command,
             Commands::Preset {

@@ -42,7 +42,7 @@ impl DeskService {
         claim_with_registered_scanners(&advertised_name, peripheral_service.peripheral())?.ok_or_else(
             || {
                 anyhow!(
-                    "No registered scanner matched connected device '{}'. Run `ergomate scan` to select a compatible plugin.",
+                    "No registered scanner matched connected device '{}'. Run `deskup scan` to select a compatible plugin.",
                     advertised_name
                 )
             },
@@ -57,7 +57,7 @@ impl DeskService {
         info!("Resolved protocol: {}", protocol.display_name());
         let handler = resolve_handler_by_protocol_id(protocol_id).with_context(|| {
             format!(
-                "Registered handler for protocol '{}' not found. Run `ergomate scan` to refresh selection.",
+                "Registered handler for protocol '{}' not found. Run `deskup scan` to refresh selection.",
                 protocol_id
             )
         })?;

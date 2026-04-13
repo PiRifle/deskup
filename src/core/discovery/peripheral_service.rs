@@ -217,7 +217,7 @@ impl PeripheralService {
         }
 
         Err(anyhow!(
-            "Saved device '{}' was not discovered during active scan. Run `ergomate scan` to refresh selection.",
+            "Saved device '{}' was not discovered during active scan. Run `deskup scan` to refresh selection.",
             address
         ))
     }

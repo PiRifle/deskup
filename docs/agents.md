@@ -1,4 +1,4 @@
-# Agentic Helpers for ergomate-cli
+# Agentic Helpers for deskup
 
 This document describes where AI coding agents can add the most value in this
 project and how to prompt them effectively.

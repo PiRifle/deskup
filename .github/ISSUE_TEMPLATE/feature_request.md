@@ -20,7 +20,7 @@ How do you envision this feature working? (CLI syntax, behavior, etc.)
 
 Example:
 ```bash
-ergomate [new command] [options]
+deskup [new command] [options]
 ```
 
 ## Alternatives Considered

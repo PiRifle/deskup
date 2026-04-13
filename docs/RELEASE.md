@@ -1,6 +1,6 @@
 # Release Guide
 
-This document explains how to create a new release of ergomate-cli.
+This document explains how to create a new release of deskup.
 
 Before approving a production GA release, complete and sign off
 `docs/GA_READINESS_GATE.md`.
@@ -75,16 +75,16 @@ The release workflow (`.github/workflows/release.yml`) will automatically:
 2. Create a GitHub Release with:
    - Auto-generated release notes
    - Platform archives attached:
-     - `ergomate-linux-x86_64.tar.gz`
-     - `ergomate-linux-aarch64.tar.gz`
-     - `ergomate-macos-x86_64.tar.gz`
-     - `ergomate-macos-aarch64.tar.gz`
-     - `ergomate-windows-x86_64.zip`
+     - `deskup-linux-x86_64.tar.gz`
+     - `deskup-linux-aarch64.tar.gz`
+     - `deskup-macos-x86_64.tar.gz`
+     - `deskup-macos-aarch64.tar.gz`
+     - `deskup-windows-x86_64.zip`
    - SHA256 checksum assets:
      - `SHA256SUMS` (combined manifest for all archives)
      - `<archive>.sha256` for each archive above
 
-3. The release will appear at: `https://github.com/PiRifle/ergomate-cli/releases`
+3. The release will appear at: `https://github.com/PiRifle/deskup/releases`
 
 ### 6. Verify Release
 
@@ -134,13 +134,13 @@ If GitHub Actions fails, you can build and release manually:
 cargo build --locked --release
 
 # The binary will be at:
-# target/release/ergomate (Unix)
-# target/release/ergomate.exe (Windows)
+# target/release/deskup (Unix)
+# target/release/deskup.exe (Windows)
 
 # Package it
 cd target/release
-tar czf ergomate-linux-x86_64.tar.gz ergomate
-# or for Windows: 7z a ergomate-windows-x86_64.zip ergomate.exe
+tar czf deskup-linux-x86_64.tar.gz deskup
+# or for Windows: 7z a deskup-windows-x86_64.zip deskup.exe
 
 # Generate checksums
 rm -f SHA256SUMS

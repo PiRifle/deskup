@@ -179,7 +179,7 @@ a6 a8 01 03 84 00 00 86 ff
 
 **Overview:**
 Preset recall commands exist at the BLE protocol level and target desk-side preset slots.
-The current `ergomate-cli` command surface does **not** expose protocol preset recall; it
+The current `deskup` command surface does **not** expose protocol preset recall; it
 stores named presets locally and sends absolute-height commands.
 
 **BLE Command Format:**

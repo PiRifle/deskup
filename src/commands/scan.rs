@@ -1,4 +1,4 @@
-//! `ergomate scan` — list nearby BLE devices and optionally select one.
+//! `deskup scan` — list nearby BLE devices and optionally select one.
 //!
 //! Interactive mode keeps scanning in a background task while a live picker is rendered,
 //! so entries update in-place as devices are discovered and verified.
@@ -41,7 +41,7 @@ pub async fn run(no_prompt: bool) -> Result<()> {
 
     if !std::io::stdin().is_terminal() {
         bail!(
-            "Device selection requires an interactive terminal. Use `ergomate scan --no-prompt` for non-interactive usage."
+            "Device selection requires an interactive terminal. Use `deskup scan --no-prompt` for non-interactive usage."
         );
     }
 
