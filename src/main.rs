@@ -5,9 +5,10 @@
 //! ```
 //! main.rs          CLI entry-point (clap arg parsing, command dispatch)
 //! config.rs        Persistent config (device, …) stored via `dirs`
+//! device/          Generic scanner/protocol contracts and helpers
+//! plugins/         Concrete scanner/protocol plugin collections
 //! bluetooth/       BLE adapter management and device discovery
 //! desk.rs          DeskService — high-level BLE session (connect / set_height / …)
-//! protocol/        Frame encoding / decoding for the desk's BLE protocol
 //! command/         CLI command handlers (thin wrappers around DeskService)
 //! ```
 
@@ -15,13 +16,16 @@ mod bluetooth;
 mod command;
 mod config;
 mod desk;
-mod protocol;
+mod device;
+mod plugins;
+mod preset_config;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use log::info;
 
 use crate::config::Config;
+use crate::desk::DeskConnectionTarget;
 
 // ---------------------------------------------------------------------------
 // CLI definition
@@ -129,19 +133,22 @@ async fn main() -> Result<()> {
     };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_level)).init();
 
-    // Resolve the device: CLI flag > saved config.
-    // Commands that do not require a device (Scan, Preset Save) skip this.
-    let resolve_device = || -> Result<String> {
+    // Resolve command connection target:
+    // CLI --device (name filter) > persisted scanner/protocol binding.
+    // Commands that do not require a connection (Scan, Preset Save/List/Delete) skip this.
+    let resolve_target = || -> Result<DeskConnectionTarget> {
         if let Some(d) = cli.device.clone() {
-            return Ok(d);
+            return Ok(DeskConnectionTarget::NameFilter(d));
         }
         let cfg = Config::load()?;
-        cfg.device.ok_or_else(|| {
-            anyhow::anyhow!(
-                "No device configured. Run `ergomate scan` to select one, \
+        cfg.binding
+            .map(DeskConnectionTarget::SavedBinding)
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "No saved device binding. Run `ergomate scan` to select a device, \
                  or pass --device <NAME>."
-            )
-        })
+                )
+            })
     };
 
     info!("ergomate-cli starting");
@@ -149,21 +156,21 @@ async fn main() -> Result<()> {
     match cli.command {
         Commands::Scan { no_prompt } => command::scan::run(no_prompt).await,
         Commands::Height { cm } => {
-            let device = resolve_device()?;
-            command::height::run(&device, cm).await
+            let target = resolve_target()?;
+            command::height::run(&target, cm).await
         }
         Commands::Preset { cmd } => match cmd {
             PresetCmd::Save { name, cm } => command::preset::save(name, cm).await,
             PresetCmd::Go { name } => {
-                let device = resolve_device()?;
-                command::preset::go(&device, name).await
+                let target = resolve_target()?;
+                command::preset::go(&target, name).await
             }
             PresetCmd::List { json } => command::preset::list(json).await,
             PresetCmd::Delete { name } => command::preset::delete(name).await,
         },
         Commands::Status { json } => {
-            let device = resolve_device()?;
-            command::status::run(&device, json).await
+            let target = resolve_target()?;
+            command::status::run(&target, json).await
         }
     }
 }

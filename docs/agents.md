@@ -14,8 +14,8 @@ After you have exported a Wireshark CSV from an HCI capture, ask an agent to:
 - Suggest candidate frame boundaries given the `[START: 0xF1]` framing byte.
 - Map payload bytes to known heights (cm) by correlating with your recorded
   test actions.
-- Fill in the `TODO` fields in `docs/protocol.md` (handle numbers, UUID
-  values, per-command byte maps).
+- Update `docs/protocol.md` with confirmed handle observations, UUID values,
+  and per-command byte maps.
 
 **Suggested prompt template:**
 
@@ -36,18 +36,19 @@ Please:
 **When to use an agent:**  
 Once `docs/protocol.md` has real values, ask an agent to:
 
-- Replace placeholder UUID constants in `src/bluetooth/mod.rs`.
-- Complete `encode()` / `decode()` in `src/protocol/frames.rs` for any new
-  command types discovered during RE.
-- Implement notification parsing in `src/command/status.rs` and
-  `src/command/height.rs` (the `// TODO` stubs).
+- Replace protocol/scanner UUID constants in the owning plugin modules
+  (`src/plugins/aoke/protocol.rs`, `src/plugins/aoke/scanner.rs`).
+- Complete frame encode/decode logic in `src/plugins/aoke/frames.rs` for any
+  new command types discovered during RE.
+- Implement notification parsing in the plugin protocol/handler path
+  (`src/plugins/aoke/protocol.rs`, `src/plugins/aoke/handler.rs`).
 - Add unit tests for new command constructors and decode paths.
 
 **Suggested prompt template:**
 
 ```
 The AOKE desk BLE protocol is documented in docs/protocol.md.
-Please update src/protocol/frames.rs to:
+Please update src/plugins/aoke/frames.rs to:
 1. Add a `<CommandName>` variant to `CommandId`.
 2. Add a `Frame::new_<command_name>(...)` constructor.
 3. Add a matching unit test.

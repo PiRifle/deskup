@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added input validation for height values (finite, positive, and representable on wire format).
 - Aligned project metadata and documentation with current repository URLs and CLI command surface.
 
-## [0.1.0] - TBD
+## [0.1.0]
 
 ### Added
 - Initial release
