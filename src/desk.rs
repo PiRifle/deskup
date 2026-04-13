@@ -1,147 +1,184 @@
-//! High-level desk service — the single point of interaction with the desk.
-//!
-//! [`DeskService`] abstracts BLE connection management and exposes only the
-//! operations the CLI needs. All callers work with centimetres; the service
-//! handles frame encoding, characteristic look-up, and notification parsing
-//! internally.
+//! High-level desk service — the single point of interaction with a selected desk.
 
-use anyhow::{Context, Result};
-use btleplug::api::{Characteristic, Peripheral as _, WriteType};
-use btleplug::platform::Peripheral;
-use futures::StreamExt;
+use anyhow::{anyhow, Context, Result};
+use btleplug::api::Peripheral as _;
 use log::info;
-use tokio::time::{timeout, Duration};
 
-use crate::bluetooth;
-use crate::protocol::frames::{self, SetHeightFrame, StopFrame};
+use crate::bluetooth::PeripheralService;
+use crate::device::{
+    DeskHandler, DeskProtocol, DeskTransport, DeviceBinding, ScannerClaim, TransportEndpoint,
+    TransportKind,
+};
+use crate::plugins::registry::{
+    claim_virtual_by_name, claim_with_registered_scanners, resolve_handler_by_protocol_id,
+    resolve_protocol_by_id, resolve_protocol_by_scanner_id,
+};
 
-/// Maximum time to wait for the desk to reach the target height.
-const MOVE_TIMEOUT_SECS: u64 = 35;
+mod ble_desk_transport;
+mod virtual_desk_transport;
 
-/// Maximum time to wait for an initial height notification.
-const STATUS_TIMEOUT_SECS: u64 = 10;
+use ble_desk_transport::BleDeskTransport;
+use virtual_desk_transport::VirtualDeskTransport;
 
-/// Tolerance in cm within which the desk is considered to have reached target.
-const TOLERANCE_CM: f32 = 0.5;
+/// A connected session target.
+#[derive(Clone, Debug)]
+pub enum DeskConnectionTarget {
+    NameFilter(String),
+    SavedBinding(DeviceBinding),
+}
 
-/// A connected session with the desk.
-///
-/// Obtain one via [`DeskService::connect`]. When finished, call
-/// [`disconnect`](Self::disconnect) to send a stop command and close the
-/// BLE connection gracefully.
 pub struct DeskService {
-    peripheral: Peripheral,
-    write_char: Characteristic,
-    notify_char: Characteristic,
+    transport: Box<dyn DeskTransport>,
+    handler: Box<dyn DeskHandler>,
 }
 
 impl DeskService {
+    async fn resolve_claim_for_connected_service(
+        peripheral_service: &PeripheralService,
+        fallback_name: &str,
+    ) -> Result<ScannerClaim> {
+        let advertised_name = peripheral_service
+            .peripheral()
+            .properties()
+            .await?
+            .and_then(|props| props.local_name)
+            .unwrap_or_else(|| fallback_name.to_string());
+
+        claim_with_registered_scanners(&advertised_name, peripheral_service.peripheral())?.ok_or_else(
+            || {
+                anyhow!(
+                    "No registered scanner matched connected device '{}'. Run `ergomate scan` to select a compatible plugin.",
+                    advertised_name
+                )
+            },
+        )
+    }
+
+    fn resolve_protocol_and_handler(
+        protocol_id: &str,
+    ) -> Result<(Box<dyn DeskProtocol>, Box<dyn DeskHandler>)> {
+        let protocol = resolve_protocol_by_id(protocol_id)
+            .with_context(|| format!("Registered protocol '{}' not found", protocol_id))?;
+        info!("Resolved protocol: {}", protocol.display_name());
+        let handler = resolve_handler_by_protocol_id(protocol_id).with_context(|| {
+            format!(
+                "Registered handler for protocol '{}' not found. Run `ergomate scan` to refresh selection.",
+                protocol_id
+            )
+        })?;
+        Ok((protocol, handler))
+    }
+
+    fn build_virtual_transport(binding: &DeviceBinding) -> Box<dyn DeskTransport> {
+        let endpoint = match &binding.endpoint {
+            TransportEndpoint::DebugVirtual(v) => v.clone(),
+            TransportEndpoint::BluetoothAddress(address) => {
+                format!("virtual://{}", address.replace(':', "-"))
+            }
+        };
+        Box::new(VirtualDeskTransport::new(endpoint))
+    }
+
     /// Connect to the desk and return a ready-to-use service handle.
-    pub async fn connect(device: &str) -> Result<Self> {
-        let peripheral = bluetooth::connect(device).await?;
-        let write_char = bluetooth::write_characteristic(&peripheral)?;
-        let notify_char = bluetooth::notify_characteristic(&peripheral)?;
+    pub async fn connect(target: &DeskConnectionTarget) -> Result<Self> {
+        match target {
+            DeskConnectionTarget::NameFilter(device_name) => {
+                if let Some(virtual_claim) = claim_virtual_by_name(device_name)? {
+                    let (protocol_id, protocol) = resolve_protocol_by_scanner_id(
+                        virtual_claim.scanner_id,
+                    )
+                    .ok_or_else(|| {
+                        anyhow!(
+                            "No registered protocol declares scanner '{}'",
+                            virtual_claim.scanner_id
+                        )
+                    })?;
+                    let binding = DeviceBinding {
+                        device_name: device_name.clone(),
+                        transport: virtual_claim.transport,
+                        endpoint: TransportEndpoint::DebugVirtual(
+                            virtual_claim
+                                .virtual_endpoint
+                                .unwrap_or("virtual://debug-device")
+                                .to_string(),
+                        ),
+                        scanner_id: virtual_claim.scanner_id.to_string(),
+                        scanner_display_name: virtual_claim.scanner_display_name.to_string(),
+                        protocol_id: protocol_id.to_string(),
+                        protocol_display_name: protocol.display_name().to_string(),
+                    };
+                    let (_protocol, handler) =
+                        Self::resolve_protocol_and_handler(&binding.protocol_id)?;
+                    let transport = Self::build_virtual_transport(&binding);
+                    return Ok(Self { transport, handler });
+                }
 
-        // Enable notifications on the notify characteristic
-        bluetooth::enable_notifications(&peripheral, &notify_char).await?;
-
-        Ok(Self {
-            peripheral,
-            write_char,
-            notify_char,
-        })
+                let peripheral_service = PeripheralService::connect(device_name).await?;
+                let claim =
+                    Self::resolve_claim_for_connected_service(&peripheral_service, device_name)
+                        .await?;
+                let (protocol_id, _) = resolve_protocol_by_scanner_id(claim.scanner_id)
+                    .ok_or_else(|| {
+                        anyhow!(
+                            "No registered protocol declares scanner '{}'",
+                            claim.scanner_id
+                        )
+                    })?;
+                let (protocol, handler) = Self::resolve_protocol_and_handler(protocol_id)?;
+                let transport = match claim.transport {
+                    TransportKind::Bluetooth => {
+                        Box::new(BleDeskTransport::from_connected_service(
+                            peripheral_service,
+                            protocol.as_ref(),
+                        )?) as Box<dyn DeskTransport>
+                    }
+                    TransportKind::Debug => {
+                        return Err(anyhow!(
+                            "Scanner '{}' returned debug transport over BLE discovery, which is unsupported",
+                            claim.scanner_display_name
+                        ))
+                    }
+                };
+                Ok(Self { transport, handler })
+            }
+            DeskConnectionTarget::SavedBinding(binding) => {
+                let (protocol, handler) = Self::resolve_protocol_and_handler(&binding.protocol_id)?;
+                let transport = match binding.transport {
+                    TransportKind::Bluetooth => {
+                        let peripheral_service =
+                            PeripheralService::connect_from_binding(binding).await?;
+                        Box::new(BleDeskTransport::from_connected_service(
+                            peripheral_service,
+                            protocol.as_ref(),
+                        )?) as Box<dyn DeskTransport>
+                    }
+                    TransportKind::Debug => Self::build_virtual_transport(binding),
+                };
+                Ok(Self { transport, handler })
+            }
+        }
     }
 
     /// Read the current desk height in centimetres.
-    ///
-    /// Subscribes to height notifications and returns the first valid reading,
-    /// or `None` if no notification arrives within the timeout.
     pub async fn get_height(&self) -> Result<Option<f32>> {
-        info!(
-            "Subscribing to notify characteristic (uuid: {}, properties: {:?})",
-            self.notify_char.uuid, self.notify_char.properties
-        );
-        self.peripheral.subscribe(&self.notify_char).await?;
-        let mut notifications = self.peripheral.notifications().await?;
-        let uuid = self.notify_char.uuid;
-
-        let result = timeout(Duration::from_secs(STATUS_TIMEOUT_SECS), async {
-            while let Some(n) = notifications.next().await {
-                if n.uuid != uuid {
-                    continue;
-                }
-                if let Some(h) = frames::parse_height_notification(&n.value) {
-                    return Some(h);
-                }
-            }
-            None
-        })
-        .await;
-
-        Ok(result.unwrap_or(None))
+        self.handler.get_height(self.transport.as_ref()).await
     }
 
     /// Move the desk to the specified height in centimetres.
-    ///
-    /// Subscribes to notifications before sending the command (so no events
-    /// are missed), then waits until the desk reports a height within
-    /// [`TOLERANCE_CM`] of the target or until [`MOVE_TIMEOUT_SECS`] elapses.
-    ///
-    /// `on_progress` is called with the current height (in cm) on every
-    /// notification received during the move. Pass `|_| {}` for no-op.
-    ///
-    /// Returns the last reported height.
     pub async fn set_height(&self, cm: f32, on_progress: impl Fn(f32) + Send) -> Result<f32> {
-        info!(
-            "Subscribing to notify characteristic (uuid: {}, properties: {:?})",
-            self.notify_char.uuid, self.notify_char.properties
-        );
-        self.peripheral.subscribe(&self.notify_char).await?;
-        let mut notifications = self.peripheral.notifications().await?;
-
-        let cmd = SetHeightFrame::new(cm).build();
-        info!("Sending set-height command ({:.1} cm): {:02x?}", cm, cmd);
-        self.peripheral
-            .write(&self.write_char, &cmd, WriteType::WithoutResponse)
+        self.handler
+            .set_height(self.transport.as_ref(), cm, &on_progress)
             .await
-            .context("Failed to send height command")?;
-
-        let uuid = self.notify_char.uuid;
-        let result = timeout(Duration::from_secs(MOVE_TIMEOUT_SECS), async {
-            while let Some(n) = notifications.next().await {
-                if n.uuid != uuid {
-                    continue;
-                }
-                if let Some(height) = frames::parse_height_notification(&n.value) {
-                    info!("Height: {:.1} cm", height);
-                    on_progress(height);
-                    if (height - cm).abs() <= TOLERANCE_CM {
-                        return height;
-                    }
-                }
-            }
-            cm
-        })
-        .await;
-
-        Ok(result.unwrap_or(cm))
     }
 
     /// Send an immediate stop command to halt any desk movement.
     pub async fn stop(&self) -> Result<()> {
-        let cmd = StopFrame.build();
-        info!("Sending stop command: {:02x?}", cmd);
-        self.peripheral
-            .write(&self.write_char, &cmd, WriteType::WithoutResponse)
-            .await
-            .context("Failed to send stop command")
+        self.handler.stop(self.transport.as_ref()).await
     }
 
     /// Send a stop command and disconnect from the desk.
-    ///
-    /// Always call this when done to ensure the desk is not left in motion.
     pub async fn disconnect(self) -> Result<()> {
         self.stop().await?;
-        bluetooth::disconnect(&self.peripheral).await
+        self.transport.disconnect().await
     }
 }

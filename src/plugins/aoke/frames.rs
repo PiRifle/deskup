@@ -13,6 +13,12 @@
 //!
 //! `checksum = byte[2] ^ byte[3] ^ byte[4] ^ byte[5] ^ byte[6]`
 
+mod move_down_frame;
+mod move_up_frame;
+mod stop_frame;
+
+pub use stop_frame::StopFrame;
+
 /// Trait for BLE frames that carry an XOR checksum.
 ///
 /// Implementors call [`Self::checksum`] inside their `build` method to fill
@@ -21,43 +27,6 @@ pub trait XorChecksum {
     /// XOR all bytes in `payload` together to produce the frame checksum.
     fn checksum(payload: &[u8]) -> u8 {
         payload.iter().fold(0u8, |acc, &b| acc ^ b)
-    }
-}
-
-/// Stop desk movement immediately.
-///
-/// Bytes: `a5 00 00 ff ff 00 ff`
-pub struct StopFrame;
-
-impl StopFrame {
-    pub fn build(self) -> [u8; 7] {
-        [0xa5, 0x00, 0x00, 0xff, 0xff, 0x00, 0xff]
-    }
-}
-
-/// Move desk upward continuously. Use [`StopFrame`] to halt.
-///
-/// Bytes: `a5 00 40 bf ff 00 ff`
-#[allow(dead_code)]
-pub struct MoveUpFrame;
-
-impl MoveUpFrame {
-    #[allow(dead_code)]
-    pub fn build(self) -> [u8; 7] {
-        [0xa5, 0x00, 0x40, 0xbf, 0xff, 0x00, 0xff]
-    }
-}
-
-/// Move desk downward continuously. Use [`StopFrame`] to halt.
-///
-/// Bytes: `a5 00 20 df ff 00 ff`
-#[allow(dead_code)]
-pub struct MoveDownFrame;
-
-impl MoveDownFrame {
-    #[allow(dead_code)]
-    pub fn build(self) -> [u8; 7] {
-        [0xa5, 0x00, 0x20, 0xdf, 0xff, 0x00, 0xff]
     }
 }
 
@@ -108,6 +77,7 @@ pub fn parse_height_notification(data: &[u8]) -> Option<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::{move_down_frame::MoveDownFrame, move_up_frame::MoveUpFrame};
 
     #[test]
     fn stop_frame_bytes() {

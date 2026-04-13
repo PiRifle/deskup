@@ -4,7 +4,7 @@
 //! so entries update in-place as devices are discovered and verified.
 //! In `--no-prompt` mode it performs a finite scan window and exits automatically.
 //! If a TTY is attached, the user is prompted to pick a device from the validated list;
-//! the selected device name is written to persistent config for future commands.
+//! the selected scanner/protocol binding is written to persistent config for future commands.
 
 use anyhow::{bail, Context, Result};
 use btleplug::api::Peripheral as _;
@@ -46,6 +46,16 @@ pub async fn run(no_prompt: bool) -> Result<()> {
 
 async fn run_non_interactive_scan() -> Result<()> {
     println!("Scanning for Bluetooth devices...\n");
+
+    if bluetooth::debug_mode_enabled() {
+        let device = bluetooth::virtual_debug_scan_device()?
+            .context("Debug mode enabled but no virtual debug scanner is registered")?;
+        println!("✓ Found 1 debug virtual device:\n");
+        println!("  {} — {}", device.name, device.address);
+        println!("Skipping default-device selection (--no-prompt).");
+        return Ok(());
+    }
+
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
         indicatif::ProgressStyle::default_spinner()
@@ -116,10 +126,29 @@ async fn run_interactive_picker_scan() -> Result<()> {
     }
 
     if let Some(chosen) = selected {
-        let mut config = Config::load()?;
-        config.device = Some(chosen.clone());
+        let binding = chosen.binding.clone().with_context(|| {
+            format!(
+                "Selected device '{}' is missing scanner/protocol binding data",
+                chosen.name
+            )
+        })?;
+        let mut config = match Config::load() {
+            Ok(config) => config,
+            Err(err) if should_reset_config_for_scan(&err) => {
+                println!(
+                    "\n⚠ Existing config schema is incompatible. Rewriting config with the selected device."
+                );
+                Config::default()
+            }
+            Err(err) => return Err(err),
+        };
+        config.device = Some(chosen.name.clone());
+        config.binding = Some(binding.clone());
         config.save()?;
-        println!("\n✓ Saved '{}' as the default device.", chosen);
+        println!(
+            "\n✓ Saved '{}' with scanner '{}' and protocol '{}'.",
+            chosen.name, binding.scanner_display_name, binding.protocol_display_name
+        );
     }
 
     Ok(())
@@ -158,7 +187,7 @@ async fn scan_worker(
 
 async fn interactive_picker_loop(
     snapshot_rx: &mut watch::Receiver<Vec<bluetooth::ScanDevice>>,
-) -> Result<Option<String>> {
+) -> Result<Option<bluetooth::ScanDevice>> {
     let mut terminal = init_picker_terminal()?;
     let mut selected_index = 0usize;
     let mut status_line: Option<String> = None;
@@ -217,7 +246,7 @@ async fn interactive_picker_loop(
                         }
                         let selected = &snapshot[selected_index];
                         if selected.status == bluetooth::ScanDeviceStatus::Desk {
-                            return Ok(Some(selected.name.clone()));
+                            return Ok(Some(selected.clone()));
                         }
 
                         status_line = Some(match selected.status {
@@ -337,7 +366,20 @@ fn restore_picker_terminal(
 
 fn picker_item_label(device: &bluetooth::ScanDevice) -> String {
     match device.status {
-        bluetooth::ScanDeviceStatus::Desk => format!("{} ({})", device.name, device.address),
+        bluetooth::ScanDeviceStatus::Desk => {
+            let scanner = device
+                .scanner_display_name
+                .clone()
+                .unwrap_or_else(|| "unknown-scanner".to_string());
+            let protocol = device
+                .protocol_display_name
+                .clone()
+                .unwrap_or_else(|| "unknown-protocol".to_string());
+            format!(
+                "{} ({}) [{} / {}]",
+                device.name, device.address, scanner, protocol
+            )
+        }
         bluetooth::ScanDeviceStatus::Discovered | bluetooth::ScanDeviceStatus::Validating => {
             format!("{} ({}) [verifying...]", device.name, device.address)
         }
@@ -347,5 +389,28 @@ fn picker_item_label(device: &bluetooth::ScanDevice) -> String {
         bluetooth::ScanDeviceStatus::ValidationFailed => {
             format!("{} ({}) [verification failed]", device.name, device.address)
         }
+    }
+}
+
+fn should_reset_config_for_scan(err: &anyhow::Error) -> bool {
+    let message = format!("{err:#}");
+    message.contains("Unsupported config schema version")
+        || message.contains("Legacy config schema")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_reset_config_for_scan;
+
+    #[test]
+    fn allows_schema_mismatch_reset_for_scan() {
+        let err = anyhow::anyhow!("Unsupported config schema version 1 (supported: 2)");
+        assert!(should_reset_config_for_scan(&err));
+    }
+
+    #[test]
+    fn rejects_unrelated_config_errors_for_scan_reset() {
+        let err = anyhow::anyhow!("Failed to read /tmp/config.json");
+        assert!(!should_reset_config_for_scan(&err));
     }
 }

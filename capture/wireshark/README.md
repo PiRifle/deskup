@@ -43,8 +43,9 @@ Replace `AA:BB:CC:DD:EE:FF` with the desk's actual MAC address.
 
 | Handle | Expected characteristic     | Notes                  |
 |--------|-----------------------------|------------------------|
-| TODO   | Write (commands → desk)     | Look for Write Cmd     |
-| TODO   | Notify (desk → host)        | Look for Handle Value Notification |
+| Varies by device/firmware | Write (commands → desk) | ATT Write Command (`0x52`) to the protocol write characteristic UUID |
+| Varies by device/firmware | Notify (desk → host)    | ATT Handle Value Notification (`0x1b`) from the protocol notify characteristic UUID |
 
-Fill in the handles once discovered and transfer the UUIDs to
-`src/bluetooth/mod.rs`.
+Handle numbers are runtime-assigned and may differ by firmware/session. Keep UUIDs
+in the protocol plugin (`src/plugins/aoke/protocol.rs`) and scanner handshake
+matching in `src/plugins/aoke/scanner.rs`.

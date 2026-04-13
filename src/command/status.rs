@@ -3,15 +3,15 @@
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::desk::DeskService;
+use crate::desk::{DeskConnectionTarget, DeskService};
 
 #[derive(Serialize)]
 struct StatusOutput {
     height_cm: Option<f32>,
 }
 
-pub async fn run(device: &str, json: bool) -> Result<()> {
-    let service = DeskService::connect(device).await?;
+pub async fn run(target: &DeskConnectionTarget, json: bool) -> Result<()> {
+    let service = DeskService::connect(target).await?;
     let height_cm = service.get_height().await?;
 
     if json {
