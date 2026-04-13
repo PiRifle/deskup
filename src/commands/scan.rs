@@ -22,6 +22,7 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
     Terminal,
 };
+use std::collections::HashSet;
 use std::io::{stdout, IsTerminal};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -48,16 +49,7 @@ pub async fn run(no_prompt: bool) -> Result<()> {
 }
 
 async fn run_non_interactive_scan() -> Result<()> {
-    println!("Scanning for Bluetooth devices...\n");
-
-    if discovery::debug_mode_enabled() {
-        let device = discovery::virtual_debug_scan_device()?
-            .context("Debug mode enabled but no virtual debug scanner is registered")?;
-        println!("✓ Found 1 debug virtual device:\n");
-        println!("  {} — {}", device.name, device.address);
-        println!("Skipping default-device selection (--no-prompt).");
-        return Ok(());
-    }
+    println!("Scanning for desk devices...\n");
 
     let spinner = ProgressBar::new_spinner();
     spinner.set_style(
@@ -70,28 +62,37 @@ async fn run_non_interactive_scan() -> Result<()> {
     spinner.enable_steady_tick(Duration::from_millis(80));
 
     let devices = discovery::scan_for_devices("").await?;
+    let virtual_devices = discovery::virtual_scan_devices()?;
 
     spinner.finish_and_clear();
 
-    if devices.is_empty() {
-        println!("No Bluetooth desk devices found.");
-        return Ok(());
-    }
+    let mut discovered: Vec<(String, String)> = Vec::new();
+    let mut seen_addresses = HashSet::new();
 
-    println!("✓ Found {} desk device(s):\n", devices.len());
-
-    let mut names: Vec<String> = Vec::new();
-    for d in &devices {
-        if let Some(props) = d.properties().await? {
-            let name = props.local_name.unwrap_or_else(|| "(unnamed)".into());
-            let addr = props.address;
-            println!("  {} — {}", name, addr);
-            names.push(name);
+    for d in virtual_devices {
+        if seen_addresses.insert(d.address.clone()) {
+            discovered.push((d.name, d.address));
         }
     }
 
-    if names.is_empty() {
+    for d in &devices {
+        if let Some(props) = d.properties().await? {
+            let name = props.local_name.unwrap_or_else(|| "(unnamed)".into());
+            let addr = props.address.to_string();
+            if seen_addresses.insert(addr.clone()) {
+                discovered.push((name, addr));
+            }
+        }
+    }
+
+    if discovered.is_empty() {
+        println!("No desk devices found.");
         return Ok(());
+    }
+
+    println!("✓ Found {} desk device(s):\n", discovered.len());
+    for (name, address) in discovered {
+        println!("  {} — {}", name, address);
     }
 
     println!("Skipping default-device selection (--no-prompt).");
