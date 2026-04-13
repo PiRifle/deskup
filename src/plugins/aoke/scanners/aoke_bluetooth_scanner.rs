@@ -1,11 +1,8 @@
 //! Scanner plugin for AOKE Bluetooth desks.
 
 use anyhow::Result;
-use btleplug::api::Peripheral as _;
-use btleplug::platform::Peripheral;
-use uuid::Uuid;
 
-use crate::core::contracts::{ScannerPlugin, TransportKind};
+use crate::core::contracts::{HandshakeMetadata, ScannerPlugin, TransportKind};
 
 pub const AOKE_SCANNER_ID: &str = "aoke-blt-scanner-v1";
 pub const AOKE_SCANNER_DISPLAY_NAME: &str = "AOKE BLT Scanner";
@@ -18,15 +15,15 @@ pub const WRITE_CHAR_UUID: &str = "0000ff02-0000-1000-8000-00805f9b34fb";
 pub const NOTIFY_CHAR_UUID: &str = "0000ff01-0000-1000-8000-00805f9b34fb";
 
 pub struct AokeBluetoothScanner {
-    write_uuid: Uuid,
-    notify_uuid: Uuid,
+    write_uuid: &'static str,
+    notify_uuid: &'static str,
 }
 
 impl AokeBluetoothScanner {
     pub fn new() -> Result<Self> {
         Ok(Self {
-            write_uuid: Uuid::parse_str(WRITE_CHAR_UUID)?,
-            notify_uuid: Uuid::parse_str(NOTIFY_CHAR_UUID)?,
+            write_uuid: WRITE_CHAR_UUID,
+            notify_uuid: NOTIFY_CHAR_UUID,
         })
     }
 }
@@ -48,15 +45,9 @@ impl ScannerPlugin for AokeBluetoothScanner {
         device_name.starts_with("BLT_")
     }
 
-    fn handshake_match(&self, peripheral: &Peripheral) -> bool {
-        let has_write = peripheral
-            .characteristics()
-            .iter()
-            .any(|c| c.uuid == self.write_uuid);
-        let has_notify = peripheral
-            .characteristics()
-            .iter()
-            .any(|c| c.uuid == self.notify_uuid);
+    fn handshake_match(&self, metadata: &HandshakeMetadata) -> bool {
+        let has_write = metadata.has_characteristic_uuid(self.write_uuid);
+        let has_notify = metadata.has_characteristic_uuid(self.notify_uuid);
         has_write && has_notify
     }
 }

@@ -2,7 +2,6 @@
 
 use anyhow::Result;
 use btleplug::api::ValueNotification;
-use btleplug::platform::Peripheral;
 use futures::{future::LocalBoxFuture, Stream};
 use serde::{Deserialize, Serialize};
 use std::pin::Pin;
@@ -25,6 +24,20 @@ pub enum TransportEndpoint {
     DebugVirtual(String),
 }
 
+/// Transport-agnostic metadata captured during scanner handshake validation.
+#[derive(Clone, Debug, Default)]
+pub struct HandshakeMetadata {
+    pub characteristic_uuids: Vec<String>,
+}
+
+impl HandshakeMetadata {
+    pub fn has_characteristic_uuid(&self, uuid: &str) -> bool {
+        self.characteristic_uuids
+            .iter()
+            .any(|candidate| candidate.eq_ignore_ascii_case(uuid))
+    }
+}
+
 /// Discovery plugin for a desk family.
 pub trait ScannerPlugin: Send + Sync {
     fn id(&self) -> &'static str;
@@ -35,17 +48,21 @@ pub trait ScannerPlugin: Send + Sync {
     fn advertisement_match(&self, device_name: &str) -> bool;
 
     /// Slow validation after connect+discover.
-    fn handshake_match(&self, peripheral: &Peripheral) -> bool;
+    fn handshake_match(&self, metadata: &HandshakeMetadata) -> bool;
 
+    /// Whether this scanner yields devices through out-of-band enumeration
+    /// instead of active adapter scan.
+    fn discovered_out_of_band(&self) -> bool {
+        false
+    }
 
-    // TODO: the bluetooth is a transport, it shouldnt be specified in this scannerplugin
-    /// Optional virtual endpoint for non-Bluetooth scanners.
-    fn virtual_endpoint(&self) -> Option<&'static str> {
+    /// Optional endpoint hint for transports without discoverable addresses.
+    fn endpoint_hint(&self) -> Option<&'static str> {
         None
     }
-    // TODO: the bluetooth is a transport, it shouldnt be specified in this scannerplugin
-    /// Optional virtual device display name for non-Bluetooth scanners.
-    fn virtual_device_name(&self) -> Option<&'static str> {
+
+    /// Optional device name hint for transports without advertisement names.
+    fn device_name_hint(&self) -> Option<&'static str> {
         None
     }
 
@@ -54,7 +71,7 @@ pub trait ScannerPlugin: Send + Sync {
             transport: self.transport(),
             scanner_id: self.id(),
             scanner_display_name: self.display_name(),
-            virtual_endpoint: self.virtual_endpoint(),
+            endpoint_hint: self.endpoint_hint(),
         }
     }
 }

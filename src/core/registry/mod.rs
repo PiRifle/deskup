@@ -3,10 +3,8 @@
 use std::collections::HashMap;
 
 use anyhow::Result;
-// TODO: the bluetooth is a transport, it shouldnt be mentioned here. this a registry, multiple plugins with different transports can be defined
-use btleplug::platform::Peripheral;
 
-use crate::core::contracts::{DeskHandler, DeskProtocol, ScannerPlugin, TransportKind};
+use crate::core::contracts::{DeskHandler, DeskProtocol, HandshakeMetadata, ScannerPlugin};
 use crate::core::model::ScannerClaim;
 
 type ScannerFactory = fn() -> Result<Box<dyn ScannerPlugin>>;
@@ -85,13 +83,13 @@ pub fn registered_scanner_plugins() -> Result<Vec<Box<dyn ScannerPlugin>>> {
 
 pub fn claim_with_registered_scanners(
     name: &str,
-    peripheral: &Peripheral,
+    metadata: &HandshakeMetadata,
 ) -> Result<Option<ScannerClaim>> {
     for scanner in registered_scanner_plugins()? {
         if !name.is_empty() && !scanner.advertisement_match(name) {
             continue;
         }
-        if scanner.handshake_match(peripheral) {
+        if scanner.handshake_match(metadata) {
             return Ok(Some(scanner.claim()));
         }
     }
@@ -112,11 +110,9 @@ pub fn resolve_protocol_by_scanner_id(
     build_registry().instantiate_protocol_for_scanner(scanner_id)
 }
 
-
-// TODO: virtual device is a real device using a debug transport! why is it separate here? i thought devices were unified!
-pub fn claim_virtual_by_name(name: &str) -> Result<Option<ScannerClaim>> {
+pub fn claim_non_scanned_by_name(name: &str) -> Result<Option<ScannerClaim>> {
     for scanner in registered_scanner_plugins()? {
-        if scanner.transport() != TransportKind::Debug {
+        if !scanner.discovered_out_of_band() {
             continue;
         }
         if scanner.advertisement_match(name) {

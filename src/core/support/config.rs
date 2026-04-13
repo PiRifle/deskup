@@ -22,7 +22,7 @@ const CONFIG_SCHEMA_VERSION: u32 = 2;
 /// Top-level persistent configuration.
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Config {
-    /// The Bluetooth device name (or name fragment) to connect to.
+    /// Device name (or name fragment) to connect to.
     /// Set interactively via `deskup scan` or overridden with `--device`.
     pub device: Option<String>,
 

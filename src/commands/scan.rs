@@ -7,14 +7,12 @@
 //! the selected scanner/protocol binding is written to persistent config for future commands.
 
 use anyhow::{bail, Context, Result};
-use btleplug::api::Peripheral as _;
 use crossterm::{
     cursor::{Hide, Show},
     event::{self, Event, KeyCode, KeyEventKind, KeyModifiers},
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use futures::future::try_join_all;
 use indicatif::ProgressBar;
 use ratatui::{
     backend::CrosstermBackend,
@@ -23,7 +21,6 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, ListState, Paragraph},
     Terminal,
 };
-use std::collections::HashSet;
 use std::io::{stdout, IsTerminal};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -63,32 +60,14 @@ async fn run_non_interactive_scan() -> Result<()> {
     spinner.enable_steady_tick(Duration::from_millis(80));
 
     let devices = discovery::scan_for_devices("").await?;
-    let virtual_devices = discovery::virtual_scan_devices()?;
 
     spinner.finish_and_clear();
 
-    let ble_devices = try_join_all(devices.iter().map(|d| async move {
-        let props = d.properties().await?;
-        Ok::<Option<(String, String)>, anyhow::Error>(props.map(|p| {
-            (
-                p.local_name.unwrap_or_else(|| "(unnamed)".into()),
-                p.address.to_string(),
-            )
-        }))
-    }))
-    .await?;
-
-    let mut discovered: Vec<(String, String)> = Vec::new();
-    let mut seen_addresses = HashSet::new();
-    for (name, address) in virtual_devices
+    let discovered: Vec<(String, String)> = devices
         .into_iter()
+        .filter(|d| d.status == ScanDeviceStatus::Desk)
         .map(|d| (d.name, d.address))
-        .chain(ble_devices.into_iter().flatten())
-    {
-        if seen_addresses.insert(address.clone()) {
-            discovered.push((name, address));
-        }
-    }
+        .collect();
 
     if discovered.is_empty() {
         println!("No desk devices found.");
@@ -105,7 +84,7 @@ async fn run_non_interactive_scan() -> Result<()> {
 }
 
 async fn run_interactive_picker_scan() -> Result<()> {
-    println!("Scanning for Bluetooth desk devices...\n");
+    println!("Scanning for desk devices...\n");
 
     let scanner = RealtimeDeskScanner::new("").await?;
     let (snapshot_tx, mut snapshot_rx) = watch::channel(Vec::<ScanDevice>::new());
@@ -125,7 +104,7 @@ async fn run_interactive_picker_scan() -> Result<()> {
         .collect();
 
     if devices.is_empty() {
-        println!("No Bluetooth desk devices found.");
+        println!("No desk devices found.");
         return Ok(());
     }
 
