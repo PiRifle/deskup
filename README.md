@@ -1,256 +1,148 @@
+<img src="./assets/branding/logo.svg" alt="deskup" width="120">
+
 # deskup
 
-> **⚠️ Experimental Research Project**  
-> This tool was created as a GitHub Copilot experiment and is based on reverse engineering the Ergomate app and AOKE desk Bluetooth communication protocol. **Use at your own risk.** This is a private research project with **no warranty or official support**.
+A modular desk control framework built on protocol reverse engineering and AI-driven vibecoding. Deskup enables seamless integration with multiple standing desk manufacturers through an extensible plugin architecture, starting with AOKE and expanding to support any desk with a discoverable protocol.
 
-A command-line interface for controlling AOKE Bluetooth standing desks (marketed under various brands including Ergomate, FlexiSpot, and others).
+## What is deskup?
+
+Deskup is not just another AOKE desk controller—it's a framework. At its core, it's a command-line interface paired with a plugin system that lets you add support for new desk models and manufacturers by implementing a simple protocol contract.
+
+The project originated as an experimental approach to AI vibecoding and hardware protocol reverse engineering, starting with AOKE standing desks. What emerged is a reusable architecture that abstracts away the complexity of Bluetooth communication, device discovery, and protocol handling.
 
 ## Features
 
-- 🔍 **Scan** for nearby AOKE desks
-- 📏 **Set height** to precise measurements in centimeters
-- 💾 **Save and recall named presets** for your favorite positions
-- 📊 **Query current status** including desk height
-- 🎯 **Progress feedback** with visual indicators during movement
-- ⚡ **Graceful interruption** with Ctrl+C support
+- **Desk Control Framework**: Unified CLI for controlling multiple desk types
+- **Plugin Architecture**: Add support for new desk models without modifying core code
+- **Bluetooth Discovery**: Automatic device scanning and smart device detection
+- **Preset Management**: Save and recall custom height configurations
+- **Protocol Agnostic**: Build protocol handlers for any desk with a reverse-engineered or documented communication spec
+- **Cross-Platform**: Linux, macOS, and Windows support
 
-## Installation
+## Getting Started
 
-### Download Pre-built Binaries
+### Installation
 
-Download the latest release for your platform from the [Releases page](https://github.com/PiRifle/deskup/releases):
-
-- **Linux (x86_64)**: `deskup-linux-x86_64.tar.gz`
-- **Linux (ARM64)**: `deskup-linux-aarch64.tar.gz`
-- **macOS (Intel)**: `deskup-macos-x86_64.tar.gz`
-- **macOS (Apple Silicon)**: `deskup-macos-aarch64.tar.gz`
-- **Windows**: `deskup-windows-x86_64.zip`
-
-Each archive has a matching `<archive>.sha256` checksum file, and every release includes a full `SHA256SUMS` manifest.
-
-Before extracting, verify your download:
+Build from source:
 
 ```bash
-sha256sum -c deskup-linux-x86_64.tar.gz.sha256
-# or verify all files at once
-sha256sum -c SHA256SUMS
+cargo install --path .
 ```
 
-Extract and place the binary in your PATH.
+### Basic Usage
 
-### Build from Source
+Scan for available desks:
 
-**Requirements:**
-- Rust 1.70+ (`cargo`)
-- Linux: `libdbus-1-dev` and `pkg-config`
-  ```bash
-  sudo apt-get install libdbus-1-dev pkg-config
-  ```
-
-**Build:**
 ```bash
-git clone https://github.com/PiRifle/deskup.git
-cd deskup
+deskup scan
+```
+
+Control desk height:
+
+```bash
+deskup height <TARGET_HEIGHT_CM>
+```
+
+Save and load presets:
+
+```bash
+deskup preset save 1 120    # Save position 1 at 120cm
+deskup preset go 1          # Move to saved preset
+```
+
+Get current desk position:
+
+```bash
+deskup position
+```
+
+## Architecture
+
+### Core Components
+
+- **CLI Layer** (`src/commands/`): User-facing command interface
+- **Runtime Core** (`src/core/`): Device orchestration and communication pipeline
+- **Device Abstraction** (`src/device/`): Protocol-agnostic contracts for desk interaction
+- **Plugin System** (`src/plugins/`): Extensible registry for desk type implementations
+
+### Creating a Plugin
+
+A minimal plugin requires:
+
+1. **Device Detection** - Scanner to identify desks on BLE advertisements
+2. **Protocol Handler** - Message encoding/decoding for the specific protocol
+3. **GATT Binding** - Characteristic mapping for read/write/notify operations
+
+```rust
+// plugins/your_desk/mod.rs
+pub fn register(registry: &mut Registry) {
+    registry.register_scanner(YourDeskScanner::new());
+    registry.register_protocol(YourDeskProtocol::new());
+}
+```
+
+See `src/plugins/aoke/` for a complete example.
+
+## Project Philosophy
+
+Deskup embodies a philosophy of practical reverse engineering and extensibility:
+
+- **Vibecoding**: Rapid prototyping through experimentation and iteration
+- **Protocol First**: Understand the communication layer, then abstract it
+- **Plugin Over Patch**: New desk support means new plugins, never core modifications
+- **Batteries Included**: AOKE support out of the box with a clear example for others
+
+## Development
+
+### Requirements
+
+- Rust 1.70+
+- Linux/macOS/Windows with Bluetooth support
+
+### Building
+
+```bash
 cargo build --release
-# Binary will be at: target/release/deskup
 ```
 
-## Quick Start
-
-### 1. Scan for your desk
+### Testing
 
 ```bash
-deskup scan
+cargo test
 ```
 
-This opens an interactive TUI picker where devices appear as soon as they are discovered. New entries start as `[verifying...]` and are renamed automatically once verification completes, then you can select and save your desk.
-For non-interactive environments (scripts/CI), use:
+### Code Quality
 
 ```bash
-deskup scan --no-prompt
+cargo fmt -- --check
+cargo clippy -- -D warnings
+cargo test
 ```
 
-### 2. Move to a specific height
+## Supported Desks
 
-```bash
-deskup height 120
-```
+- **AOKE** (BLT_*) - Full control and preset management
 
-Moves the desk to 120 cm. Press Ctrl+C to stop movement gracefully.
+### Coming Soon
 
-### 3. Save a preset
+Contributions welcome! To add support for a new desk:
 
-```bash
-deskup preset save sitting 75
-```
+1. Create a new plugin directory under `src/plugins/`
+2. Implement the `Scanner` and `DeskProtocol` contracts
+3. Submit a PR with documentation of your reverse engineering process
 
-Saves 75 cm as preset `sitting`.
+## Security
 
-### 4. Recall a preset
-
-```bash
-deskup preset go sitting
-```
-
-Moves the desk to the saved `sitting` preset.
-
-### 5. Check current status
-
-```bash
-deskup status
-```
-
-Displays current desk height and movement state.
-Use `--json` for machine-readable output:
-
-```bash
-deskup status --json
-```
-
-## Usage
-
-```
-deskup [OPTIONS] <COMMAND>
-
-Commands:
-  scan          Scan for nearby Bluetooth desks
-  height        Move desk to specified height in cm
-  preset        Manage and recall saved height presets
-  status        Display current desk height and status
-  help          Print this message or the help of the given subcommand(s)
-
-Options:
-  -d, --device <DEVICE>  Override saved device (partial match)
-  -v, --verbose...       Enable verbose logging (-v, -vv, -vvv)
-  -h, --help             Print help
-  -V, --version          Print version
-```
-
-### Examples
-
-```bash
-# Scan in realtime with the live picker, then save a desk
-deskup scan
-
-# Move to standing position (120 cm)
-deskup height 120
-
-# Save presets for sitting/standing
-deskup preset save sitting 75
-deskup preset save standing 120
-
-# Quickly switch between positions
-deskup preset go sitting
-deskup preset go standing
-
-# Manage presets
-deskup preset list
-deskup preset list --json
-deskup preset delete standing
-
-# Check what height you're at
-deskup status
-deskup status --json
-
-# Use a different desk without changing saved config
-deskup --device BLT_ABC123 height 100
-
-# Enable debug logging
-deskup -vv scan
-deskup scan --no-prompt
-```
-
-## Configuration
-
-Configuration is stored in your system's data directory:
-
-- **Linux**: `~/.local/share/deskup/config.json` and `~/.local/share/deskup/presets.json`
-- **macOS**: `~/Library/Application Support/deskup/config.json` and `~/Library/Application Support/deskup/presets.json`
-- **Windows**: `%APPDATA%\deskup\config.json` and `%APPDATA%\deskup\presets.json`
-
-Files store:
-- `config.json`: schema-versioned selected default desk device config
-- `presets.json`: schema-versioned named height presets
-
-You can edit these files manually or use the CLI commands to manage them.
-
-## Compatibility
-
-This tool works with AOKE desks that use Bluetooth Low Energy (BLE) with the Telink manufacturer-specific protocol. These desks typically:
-
-- Advertise with names like `BLT_*` (e.g., `BLT_F0B22D`)
-- Use 16-bit UUID `0xff00` (Telink manufacturer data)
-- Have GATT characteristics `0xff01` (notify) and `0xff02` (write)
-
-Brands known to use AOKE desks include Ergomate, FlexiSpot (some models), and various white-label standing desk manufacturers.
-
-**Not compatible with:**
-- Desks using proprietary USB or RF protocols
-- Non-AOKE Bluetooth desks (e.g., Linak, Jiecang)
-
-## Support Policy
-
-- **Target audience:** open-source CLI users controlling compatible AOKE BLE desks.
-- **Supported release artifacts:** Linux (x86_64, ARM64), macOS (Intel, Apple Silicon), Windows (x86_64).
-- **Compatibility guarantee:** command and config behavior is intended to stay backward-compatible within the same major version.
-- **Hardware scope:** desk models matching the AOKE/Telink BLE profile documented above.
-
-## Troubleshooting
-
-### "No desks found" when scanning
-
-- Ensure your desk's Bluetooth is enabled (usually always on)
-- Move closer to the desk (BLE has limited range)
-- Check that your system's Bluetooth adapter is working
-- Try running with `-vv` for debug logs: `deskup -vv scan`
-
-### "Permission denied" or Bluetooth errors (Linux)
-
-You may need to grant Bluetooth permissions:
-
-```bash
-sudo setcap 'cap_net_raw,cap_net_admin+eip' $(which deskup)
-```
-
-Or run bluetoothd in compat mode and add your user to the `bluetooth` group.
-
-### Desk doesn't respond
-
-- Make sure no other device/app is connected to the desk
-- Power cycle the desk (unplug for 10 seconds)
-- Re-run `deskup scan` to refresh the connection
-
-## How It Works
-
-This tool communicates directly with your desk via Bluetooth Low Energy (BLE), bypassing the need for the manufacturer's app. The protocol was reverse-engineered by capturing and analyzing Bluetooth HCI snoop logs from the official Ergomate Android app.
-
-For technical details, see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) and [`docs/protocol.md`](docs/protocol.md).
-
-## Disclaimer
-
-**This is an unofficial, reverse-engineered tool with no affiliation to AOKE or any desk manufacturer.**
-
-- ⚠️ **No warranty**: Use at your own risk
-- 🔬 **Research project**: Created for educational purposes and personal use
-- 🤖 **Copilot experiment**: Built as an experiment with GitHub Copilot
-- 📡 **Reverse engineered**: Protocol details obtained through independent analysis
-
-The authors are not responsible for any damage, injury, or warranty violations that may occur from using this tool. Always verify your desk is responding correctly and be prepared to manually stop movement if needed.
-
-## Contributing
-
-This is a personal research project, but suggestions and bug reports are welcome via GitHub Issues.
-For vulnerability disclosures, follow the private reporting process in [SECURITY.md](SECURITY.md).
-For GA release criteria and required sign-off, use [`docs/GA_READINESS_GATE.md`](docs/GA_READINESS_GATE.md).
-
-For development setup and protocol documentation, see [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+See [SECURITY.md](./SECURITY.md) for security policies and incident reporting.
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) for details.
+[Add your license here]
+
+## Contributing
+
+Contributions are welcome! Whether you're reverse-engineering a new desk protocol, improving the plugin system, or fixing bugs—check out [DEVELOPMENT.md](./docs/DEVELOPMENT.md) for setup and guidelines.
 
 ## Acknowledgments
 
-- Built with [btleplug](https://github.com/deviceplug/btleplug) for cross-platform BLE support
-- Reverse engineering tools: Wireshark and ADB
-- Created as an experiment with GitHub Copilot
+This project is an exploration of practical AI-assisted vibecoding and protocol reverse engineering. It started as an AOKE controller and evolved into a framework.
