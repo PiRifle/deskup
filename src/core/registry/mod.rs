@@ -70,14 +70,11 @@ impl PluginRegistry {
     }
 }
 
+include!(concat!(env!("OUT_DIR"), "/plugin_registry_gen.rs"));
+
 fn build_registry() -> PluginRegistry {
     let mut registry = PluginRegistry::new();
-    // Opt-in debug plugin for end-to-end plugin-path verification.
-    // Enable with: ERGOMATE_DEBUG_PLUGIN=1
-    if std::env::var_os("ERGOMATE_DEBUG_PLUGIN").is_some() {
-        crate::plugins::debug::register(&mut registry);
-    }
-    crate::plugins::aoke::register(&mut registry);
+    register_generated_plugins(&mut registry);
     registry
 }
 

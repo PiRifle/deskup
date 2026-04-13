@@ -17,78 +17,63 @@ use crate::core::registry::{
 };
 use crate::core::support::{display_name_or_unnamed, name_matches_filter};
 
-const VALIDATION_TIMEOUT_SECS: u64 = 5;
+const VALIDATION_TIMEOUT_SECS: u64 = 7;
+const VALIDATION_MAX_ATTEMPTS: u8 = 3;
+const VALIDATION_RETRY_DELAY_MS: u64 = 350;
 
-pub fn debug_mode_enabled() -> bool {
-    registered_scanner_plugins()
-        .map(|scanners| {
-            scanners
-                .into_iter()
-                .any(|scanner| scanner.transport() == TransportKind::Debug)
-        })
-        .unwrap_or(false)
-}
+pub fn virtual_scan_devices() -> Result<Vec<ScanDevice>> {
+    let mut devices: BTreeMap<String, ScanDevice> = BTreeMap::new();
 
-fn virtual_debug_binding() -> Result<Option<DeviceBinding>> {
-    let scanner = registered_scanner_plugins()?
-        .into_iter()
-        .find(|scanner| scanner.transport() == TransportKind::Debug);
-    let Some(scanner) = scanner else {
-        return Ok(None);
-    };
-    let claim = scanner.claim();
-    let endpoint = scanner
-        .virtual_endpoint()
-        .unwrap_or("virtual://debug-device")
-        .to_string();
-    let device_name = scanner
-        .virtual_device_name()
-        .unwrap_or("virtual-device")
-        .to_string();
-    let (protocol_id, protocol) =
-        resolve_protocol_by_scanner_id(claim.scanner_id).ok_or_else(|| {
-            anyhow!(
-                "No registered protocol declares scanner '{}'",
-                claim.scanner_id
-            )
-        })?;
+    for scanner in registered_scanner_plugins()? {
+        if scanner.transport() != TransportKind::Debug {
+            continue;
+        }
 
-    Ok(Some(DeviceBinding {
-        device_name,
-        transport: TransportKind::Debug,
-        endpoint: TransportEndpoint::DebugVirtual(endpoint),
-        scanner_id: claim.scanner_id.to_string(),
-        scanner_display_name: claim.scanner_display_name.to_string(),
-        protocol_id: protocol_id.to_string(),
-        protocol_display_name: protocol.display_name().to_string(),
-    }))
-}
+        let claim = scanner.claim();
+        let endpoint = scanner
+            .virtual_endpoint()
+            .unwrap_or("virtual://debug-device")
+            .to_string();
+        let device_name = scanner
+            .virtual_device_name()
+            .unwrap_or("virtual-device")
+            .to_string();
+        let (protocol_id, protocol) =
+            resolve_protocol_by_scanner_id(claim.scanner_id).ok_or_else(|| {
+                anyhow!(
+                    "No registered protocol declares scanner '{}'",
+                    claim.scanner_id
+                )
+            })?;
 
-pub fn virtual_debug_scan_device() -> Result<Option<ScanDevice>> {
-    let Some(binding) = virtual_debug_binding()? else {
-        return Ok(None);
-    };
-    let address = match &binding.endpoint {
-        TransportEndpoint::DebugVirtual(endpoint) => endpoint.clone(),
-        TransportEndpoint::BluetoothAddress(address) => address.clone(),
-    };
-    Ok(Some(ScanDevice {
-        name: binding.device_name.clone(),
-        address,
-        status: ScanDeviceStatus::Desk,
-        scanner_display_name: Some(binding.scanner_display_name.clone()),
-        protocol_display_name: Some(binding.protocol_display_name.clone()),
-        binding: Some(binding),
-    }))
+        let binding = DeviceBinding {
+            device_name,
+            transport: TransportKind::Debug,
+            endpoint: TransportEndpoint::DebugVirtual(endpoint.clone()),
+            scanner_id: claim.scanner_id.to_string(),
+            scanner_display_name: claim.scanner_display_name.to_string(),
+            protocol_id: protocol_id.to_string(),
+            protocol_display_name: protocol.display_name().to_string(),
+        };
+
+        devices.insert(
+            endpoint.clone(),
+            ScanDevice {
+                name: binding.device_name.clone(),
+                address: endpoint,
+                status: ScanDeviceStatus::Desk,
+                scanner_display_name: Some(binding.scanner_display_name.clone()),
+                protocol_display_name: Some(binding.protocol_display_name.clone()),
+                binding: Some(binding),
+            },
+        );
+    }
+
+    Ok(devices.into_values().collect())
 }
 
 /// Scan for BLE peripherals and filter to only those validated by a registered scanner plugin.
 pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
-    if debug_mode_enabled() {
-        info!("Debug mode enabled: skipping BLE scan for virtual transport");
-        return Ok(Vec::new());
-    }
-
     let manager = Manager::new()
         .await
         .context("Failed to create BLE manager")?;
@@ -97,10 +82,11 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
         .await
         .context("Failed to list BLE adapters")?;
 
-    let adapter = adapters
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow!("No Bluetooth adapters found"))?;
+    let adapter = adapters.into_iter().next();
+    let Some(adapter) = adapter else {
+        info!("No Bluetooth adapters found; continuing without BLE scan");
+        return Ok(Vec::new());
+    };
 
     info!("Scanning for BLE devices (filter: {:?})…", name_filter);
 
@@ -158,17 +144,8 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                 return None;
             }
 
-            let claim = time::timeout(
-                Duration::from_secs(VALIDATION_TIMEOUT_SECS),
-                claim_device(&p, &name),
-            )
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .flatten();
-
-            match claim {
-                Some(c) => match binding_from_claim(c, name, address) {
+            match claim_device_with_retries(&p, &name).await {
+                ClaimDeviceOutcome::Matched(c) => match binding_from_claim(c, name, address) {
                     Ok(binding) => {
                         info!(
                             "✓ Device '{}' validated by scanner '{}' ({})",
@@ -180,7 +157,7 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
                     }
                     Err(_) => None,
                 },
-                None => None,
+                ClaimDeviceOutcome::Rejected | ClaimDeviceOutcome::ValidationFailed => None,
             }
         });
     }
@@ -189,14 +166,10 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     Ok(results.into_iter().flatten().collect())
 }
 
-enum ScannerBackend {
-    Ble(Adapter),
-    Virtual { emitted: bool },
-}
-
 /// Stateful scanner that supports live, continuously updating desk discovery.
 pub struct RealtimeDeskScanner {
-    backend: ScannerBackend,
+    adapter: Option<Adapter>,
+    virtual_seeded: bool,
     name_filter_lower: String,
     devices: BTreeMap<String, ScanDevice>,
     desks: HashSet<String>,
@@ -207,17 +180,6 @@ pub struct RealtimeDeskScanner {
 impl RealtimeDeskScanner {
     /// Create and start a realtime BLE scan.
     pub async fn new(name_filter: &str) -> Result<Self> {
-        if debug_mode_enabled() {
-            return Ok(Self {
-                backend: ScannerBackend::Virtual { emitted: false },
-                name_filter_lower: name_filter.to_lowercase(),
-                devices: BTreeMap::new(),
-                desks: HashSet::new(),
-                validating: HashSet::new(),
-                validation_tasks: JoinSet::new(),
-            });
-        }
-
         let manager = Manager::new()
             .await
             .context("Failed to create BLE manager")?;
@@ -225,18 +187,20 @@ impl RealtimeDeskScanner {
             .adapters()
             .await
             .context("Failed to list BLE adapters")?;
-        let adapter = adapters
-            .into_iter()
-            .next()
-            .ok_or_else(|| anyhow!("No Bluetooth adapters found"))?;
+        let adapter = adapters.into_iter().next();
 
-        adapter
-            .start_scan(ScanFilter::default())
-            .await
-            .context("Failed to start BLE scan")?;
+        if let Some(adapter_ref) = adapter.as_ref() {
+            adapter_ref
+                .start_scan(ScanFilter::default())
+                .await
+                .context("Failed to start BLE scan")?;
+        } else {
+            info!("No Bluetooth adapters found; realtime scanner will run virtual scanners only");
+        }
 
         Ok(Self {
-            backend: ScannerBackend::Ble(adapter),
+            adapter,
+            virtual_seeded: false,
             name_filter_lower: name_filter.to_lowercase(),
             devices: BTreeMap::new(),
             desks: HashSet::new(),
@@ -247,75 +211,72 @@ impl RealtimeDeskScanner {
 
     /// Poll peripherals and process completed validations.
     pub async fn tick(&mut self) -> Result<()> {
-        if let ScannerBackend::Virtual { emitted } = &mut self.backend {
-            if !*emitted {
-                let Some(device) = virtual_debug_scan_device()? else {
-                    return Err(anyhow!("Debug virtual scanner is not registered"));
-                };
+        if !self.virtual_seeded {
+            for device in virtual_scan_devices()? {
+                if !self.name_filter_lower.is_empty()
+                    && !name_matches_filter(&device.name, &self.name_filter_lower)
+                {
+                    continue;
+                }
                 self.desks.insert(device.address.clone());
                 self.devices.insert(device.address.clone(), device);
-                *emitted = true;
             }
-            return Ok(());
+            self.virtual_seeded = true;
         }
 
-        let adapter = match &self.backend {
-            ScannerBackend::Ble(adapter) => adapter,
-            ScannerBackend::Virtual { .. } => unreachable!(),
-        };
+        if let Some(adapter) = &self.adapter {
+            let peripherals = adapter
+                .peripherals()
+                .await
+                .context("Failed to list peripherals")?;
 
-        let peripherals = adapter
-            .peripherals()
-            .await
-            .context("Failed to list peripherals")?;
+            for peripheral in peripherals {
+                let Some(props) = peripheral.properties().await.ok().flatten() else {
+                    continue;
+                };
 
-        for peripheral in peripherals {
-            let Some(props) = peripheral.properties().await.ok().flatten() else {
-                continue;
-            };
+                let name = props.local_name.unwrap_or_default();
+                if !self.name_filter_lower.is_empty()
+                    && !name_matches_filter(&name, &self.name_filter_lower)
+                {
+                    continue;
+                }
+                if !matches_any_scanner_advertisement(&name)? {
+                    continue;
+                }
 
-            let name = props.local_name.unwrap_or_default();
-            if !self.name_filter_lower.is_empty()
-                && !name_matches_filter(&name, &self.name_filter_lower)
-            {
-                continue;
+                let address = props.address.to_string();
+                let display_name = display_name_or_unnamed(&name);
+
+                self.devices
+                    .entry(address.clone())
+                    .or_insert_with(|| ScanDevice {
+                        name: display_name,
+                        address: address.clone(),
+                        status: ScanDeviceStatus::Discovered,
+                        scanner_display_name: None,
+                        protocol_display_name: None,
+                        binding: None,
+                    });
+
+                if self.validating.contains(&address) || self.desks.contains(&address) {
+                    continue;
+                }
+                if self
+                    .devices
+                    .get(&address)
+                    .is_some_and(|d| matches!(d.status, ScanDeviceStatus::Rejected))
+                {
+                    continue;
+                }
+
+                if let Some(device) = self.devices.get_mut(&address) {
+                    device.status = ScanDeviceStatus::Validating;
+                }
+                self.validating.insert(address.clone());
+                self.validation_tasks
+                    .spawn(validate_candidate(peripheral, address, name));
             }
-            if !matches_any_scanner_advertisement(&name)? {
-                continue;
-            }
-
-            let address = props.address.to_string();
-            let display_name = display_name_or_unnamed(&name);
-
-            self.devices
-                .entry(address.clone())
-                .or_insert_with(|| ScanDevice {
-                    name: display_name,
-                    address: address.clone(),
-                    status: ScanDeviceStatus::Discovered,
-                    scanner_display_name: None,
-                    protocol_display_name: None,
-                    binding: None,
-                });
-
-            if self.validating.contains(&address) || self.desks.contains(&address) {
-                continue;
-            }
-            if self.devices.get(&address).is_some_and(|d| {
-                matches!(
-                    d.status,
-                    ScanDeviceStatus::Rejected | ScanDeviceStatus::ValidationFailed
-                )
-            }) {
-                continue;
-            }
-
-            if let Some(device) = self.devices.get_mut(&address) {
-                device.status = ScanDeviceStatus::Validating;
-            }
-            self.validating.insert(address.clone());
-            self.validation_tasks
-                .spawn(validate_candidate(peripheral, address, name));
         }
 
         while let Some(task_result) = self.validation_tasks.try_join_next() {
@@ -354,10 +315,6 @@ impl RealtimeDeskScanner {
 
     /// Stop scanning immediately and cancel any in-flight validations.
     pub async fn stop(&mut self) -> Result<()> {
-        if matches!(&self.backend, ScannerBackend::Virtual { .. }) {
-            return Ok(());
-        }
-
         let pending: Vec<String> = self.validating.iter().cloned().collect();
         self.validation_tasks.abort_all();
         self.validating.clear();
@@ -366,14 +323,13 @@ impl RealtimeDeskScanner {
                 device.status = ScanDeviceStatus::ValidationFailed;
             }
         }
-        let adapter = match &self.backend {
-            ScannerBackend::Ble(adapter) => adapter,
-            ScannerBackend::Virtual { .. } => unreachable!(),
-        };
-        adapter
-            .stop_scan()
-            .await
-            .context("Failed to stop BLE scan")?;
+
+        if let Some(adapter) = &self.adapter {
+            adapter
+                .stop_scan()
+                .await
+                .context("Failed to stop BLE scan")?;
+        }
         Ok(())
     }
 }
@@ -383,20 +339,55 @@ async fn validate_candidate(
     address: String,
     name: String,
 ) -> ValidationResult {
-    let outcome = match time::timeout(
-        Duration::from_secs(VALIDATION_TIMEOUT_SECS),
-        claim_device(&peripheral, &name),
-    )
-    .await
-    {
-        Ok(Ok(Some(claim))) => match binding_from_claim(claim, name, address.clone()) {
-            Ok(binding) => ValidationOutcome::Desk(binding),
-            Err(_) => ValidationOutcome::ValidationFailed,
-        },
-        Ok(Ok(None)) => ValidationOutcome::Rejected,
-        Ok(Err(_)) | Err(_) => ValidationOutcome::ValidationFailed,
+    let outcome = match claim_device_with_retries(&peripheral, &name).await {
+        ClaimDeviceOutcome::Matched(claim) => {
+            match binding_from_claim(claim, name, address.clone()) {
+                Ok(binding) => ValidationOutcome::Desk(binding),
+                Err(_) => ValidationOutcome::ValidationFailed,
+            }
+        }
+        ClaimDeviceOutcome::Rejected => ValidationOutcome::Rejected,
+        ClaimDeviceOutcome::ValidationFailed => ValidationOutcome::ValidationFailed,
     };
     ValidationResult { address, outcome }
+}
+
+enum ClaimDeviceOutcome {
+    Matched(ScannerClaim),
+    Rejected,
+    ValidationFailed,
+}
+
+async fn claim_device_with_retries(p: &Peripheral, name: &str) -> ClaimDeviceOutcome {
+    for attempt in 1..=VALIDATION_MAX_ATTEMPTS {
+        match time::timeout(
+            Duration::from_secs(VALIDATION_TIMEOUT_SECS),
+            claim_device(p, name),
+        )
+        .await
+        {
+            Ok(Ok(Some(claim))) => return ClaimDeviceOutcome::Matched(claim),
+            Ok(Ok(None)) => return ClaimDeviceOutcome::Rejected,
+            Ok(Err(err)) => {
+                debug!(
+                    "Validation attempt {attempt}/{VALIDATION_MAX_ATTEMPTS} failed for '{}': {}",
+                    name, err
+                );
+            }
+            Err(_) => {
+                debug!(
+                    "Validation attempt {attempt}/{VALIDATION_MAX_ATTEMPTS} timed out for '{}'",
+                    name
+                );
+            }
+        }
+
+        if attempt < VALIDATION_MAX_ATTEMPTS {
+            time::sleep(Duration::from_millis(VALIDATION_RETRY_DELAY_MS)).await;
+        }
+    }
+
+    ClaimDeviceOutcome::ValidationFailed
 }
 
 async fn claim_device(p: &Peripheral, name: &str) -> Result<Option<ScannerClaim>> {
