@@ -1,4 +1,4 @@
-# ergomate-cli
+# deskup
 
 > **⚠️ Experimental Research Project**  
 > This tool was created as a GitHub Copilot experiment and is based on reverse engineering the Ergomate app and AOKE desk Bluetooth communication protocol. **Use at your own risk.** This is a private research project with **no warranty or official support**.
@@ -18,20 +18,20 @@ A command-line interface for controlling AOKE Bluetooth standing desks (marketed
 
 ### Download Pre-built Binaries
 
-Download the latest release for your platform from the [Releases page](https://github.com/PiRifle/ergomate-cli/releases):
+Download the latest release for your platform from the [Releases page](https://github.com/PiRifle/deskup/releases):
 
-- **Linux (x86_64)**: `ergomate-linux-x86_64.tar.gz`
-- **Linux (ARM64)**: `ergomate-linux-aarch64.tar.gz`
-- **macOS (Intel)**: `ergomate-macos-x86_64.tar.gz`
-- **macOS (Apple Silicon)**: `ergomate-macos-aarch64.tar.gz`
-- **Windows**: `ergomate-windows-x86_64.zip`
+- **Linux (x86_64)**: `deskup-linux-x86_64.tar.gz`
+- **Linux (ARM64)**: `deskup-linux-aarch64.tar.gz`
+- **macOS (Intel)**: `deskup-macos-x86_64.tar.gz`
+- **macOS (Apple Silicon)**: `deskup-macos-aarch64.tar.gz`
+- **Windows**: `deskup-windows-x86_64.zip`
 
 Each archive has a matching `<archive>.sha256` checksum file, and every release includes a full `SHA256SUMS` manifest.
 
 Before extracting, verify your download:
 
 ```bash
-sha256sum -c ergomate-linux-x86_64.tar.gz.sha256
+sha256sum -c deskup-linux-x86_64.tar.gz.sha256
 # or verify all files at once
 sha256sum -c SHA256SUMS
 ```
@@ -49,10 +49,10 @@ Extract and place the binary in your PATH.
 
 **Build:**
 ```bash
-git clone https://github.com/PiRifle/ergomate-cli.git
-cd ergomate-cli
+git clone https://github.com/PiRifle/deskup.git
+cd deskup
 cargo build --release
-# Binary will be at: target/release/ergomate
+# Binary will be at: target/release/deskup
 ```
 
 ## Quick Start
@@ -60,20 +60,20 @@ cargo build --release
 ### 1. Scan for your desk
 
 ```bash
-ergomate scan
+deskup scan
 ```
 
 This opens an interactive TUI picker where devices appear as soon as they are discovered. New entries start as `[verifying...]` and are renamed automatically once verification completes, then you can select and save your desk.
 For non-interactive environments (scripts/CI), use:
 
 ```bash
-ergomate scan --no-prompt
+deskup scan --no-prompt
 ```
 
 ### 2. Move to a specific height
 
 ```bash
-ergomate height 120
+deskup height 120
 ```
 
 Moves the desk to 120 cm. Press Ctrl+C to stop movement gracefully.
@@ -81,7 +81,7 @@ Moves the desk to 120 cm. Press Ctrl+C to stop movement gracefully.
 ### 3. Save a preset
 
 ```bash
-ergomate preset save sitting 75
+deskup preset save sitting 75
 ```
 
 Saves 75 cm as preset `sitting`.
@@ -89,7 +89,7 @@ Saves 75 cm as preset `sitting`.
 ### 4. Recall a preset
 
 ```bash
-ergomate preset go sitting
+deskup preset go sitting
 ```
 
 Moves the desk to the saved `sitting` preset.
@@ -97,20 +97,20 @@ Moves the desk to the saved `sitting` preset.
 ### 5. Check current status
 
 ```bash
-ergomate status
+deskup status
 ```
 
 Displays current desk height and movement state.
 Use `--json` for machine-readable output:
 
 ```bash
-ergomate status --json
+deskup status --json
 ```
 
 ## Usage
 
 ```
-ergomate [OPTIONS] <COMMAND>
+deskup [OPTIONS] <COMMAND>
 
 Commands:
   scan          Scan for nearby Bluetooth desks
@@ -130,43 +130,43 @@ Options:
 
 ```bash
 # Scan in realtime with the live picker, then save a desk
-ergomate scan
+deskup scan
 
 # Move to standing position (120 cm)
-ergomate height 120
+deskup height 120
 
 # Save presets for sitting/standing
-ergomate preset save sitting 75
-ergomate preset save standing 120
+deskup preset save sitting 75
+deskup preset save standing 120
 
 # Quickly switch between positions
-ergomate preset go sitting
-ergomate preset go standing
+deskup preset go sitting
+deskup preset go standing
 
 # Manage presets
-ergomate preset list
-ergomate preset list --json
-ergomate preset delete standing
+deskup preset list
+deskup preset list --json
+deskup preset delete standing
 
 # Check what height you're at
-ergomate status
-ergomate status --json
+deskup status
+deskup status --json
 
 # Use a different desk without changing saved config
-ergomate --device BLT_ABC123 height 100
+deskup --device BLT_ABC123 height 100
 
 # Enable debug logging
-ergomate -vv scan
-ergomate scan --no-prompt
+deskup -vv scan
+deskup scan --no-prompt
 ```
 
 ## Configuration
 
 Configuration is stored in your system's data directory:
 
-- **Linux**: `~/.local/share/ergomate/config.json` and `~/.local/share/ergomate/presets.json`
-- **macOS**: `~/Library/Application Support/ergomate/config.json` and `~/Library/Application Support/ergomate/presets.json`
-- **Windows**: `%APPDATA%\ergomate\config.json` and `%APPDATA%\ergomate\presets.json`
+- **Linux**: `~/.local/share/deskup/config.json` and `~/.local/share/deskup/presets.json`
+- **macOS**: `~/Library/Application Support/deskup/config.json` and `~/Library/Application Support/deskup/presets.json`
+- **Windows**: `%APPDATA%\deskup\config.json` and `%APPDATA%\deskup\presets.json`
 
 Files store:
 - `config.json`: schema-versioned selected default desk device config
@@ -202,14 +202,14 @@ Brands known to use AOKE desks include Ergomate, FlexiSpot (some models), and va
 - Ensure your desk's Bluetooth is enabled (usually always on)
 - Move closer to the desk (BLE has limited range)
 - Check that your system's Bluetooth adapter is working
-- Try running with `-vv` for debug logs: `ergomate -vv scan`
+- Try running with `-vv` for debug logs: `deskup -vv scan`
 
 ### "Permission denied" or Bluetooth errors (Linux)
 
 You may need to grant Bluetooth permissions:
 
 ```bash
-sudo setcap 'cap_net_raw,cap_net_admin+eip' $(which ergomate)
+sudo setcap 'cap_net_raw,cap_net_admin+eip' $(which deskup)
 ```
 
 Or run bluetoothd in compat mode and add your user to the `bluetooth` group.
@@ -218,7 +218,7 @@ Or run bluetoothd in compat mode and add your user to the `bluetooth` group.
 
 - Make sure no other device/app is connected to the desk
 - Power cycle the desk (unplug for 10 seconds)
-- Re-run `ergomate scan` to refresh the connection
+- Re-run `deskup scan` to refresh the connection
 
 ## How It Works
 

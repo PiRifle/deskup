@@ -23,7 +23,7 @@ impl PresetConfig {
     fn path() -> PathBuf {
         dirs::data_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("ergomate")
+            .join("deskup")
             .join("presets.json")
     }
 

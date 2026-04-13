@@ -1,4 +1,4 @@
-# ergomate-cli development guide
+# deskup development guide
 
 This document focuses on developing and releasing the CLI itself.
 For protocol internals and capture findings, see `docs/protocol.md` and
@@ -9,7 +9,7 @@ For protocol internals and capture findings, see `docs/protocol.md` and
 ## Project structure
 
 ```text
-ergomate-cli/
+deskup/
 ├── src/
 │   ├── main.rs                 # CLI entry point and command dispatch
 │   ├── bluetooth/              # BLE adapter management and device discovery
@@ -18,11 +18,11 @@ ergomate-cli/
 │   ├── protocol/
 │   │   └── frames.rs           # BLE frame encoding/decoding + unit tests
 │   └── command/
-│       ├── scan.rs             # `ergomate scan`
-│       ├── height.rs           # `ergomate height <CM>`
+│       ├── scan.rs             # `deskup scan`
+│       ├── height.rs           # `deskup height <CM>`
 │       ├── height_util.rs      # shared movement/progress utilities
-│       ├── preset.rs           # `ergomate preset {save|go|list|delete}`
-│       └── status.rs           # `ergomate status`
+│       ├── preset.rs           # `deskup preset {save|go|list|delete}`
+│       └── status.rs           # `deskup status`
 ├── .github/workflows/
 │   ├── ci.yml                  # fmt + clippy + test + build
 │   └── release.yml             # multi-platform tagged releases + checksum assets
@@ -55,13 +55,13 @@ sudo apt-get install -y libdbus-1-dev pkg-config
 ## CLI command surface
 
 ```text
-ergomate scan
-ergomate height <CM>
-ergomate preset save <NAME> <CM>
-ergomate preset go <NAME>
-ergomate preset list
-ergomate preset delete <NAME>
-ergomate status
+deskup scan
+deskup height <CM>
+deskup preset save <NAME> <CM>
+deskup preset go <NAME>
+deskup preset list
+deskup preset delete <NAME>
+deskup status
 ```
 
 Notes:

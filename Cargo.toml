@@ -1,12 +1,12 @@
 [package]
-name = "ergomate-cli"
+name = "deskup"
 version = "0.1.0"
 edition = "2021"
 description = "CLI tool to control AOKE Bluetooth desks"
 license = "MIT"
 authors = ["Piotr Czirnia"]
-repository = "https://github.com/PiRifle/ergomate-cli"
-homepage = "https://github.com/PiRifle/ergomate-cli"
+repository = "https://github.com/PiRifle/deskup"
+homepage = "https://github.com/PiRifle/deskup"
 keywords = ["bluetooth", "standing-desk", "cli", "ble"]
 categories = ["command-line-utilities"]
 readme = "README.md"
@@ -14,7 +14,7 @@ readme = "README.md"
 # See https://doc.rust-lang.org/cargo/reference/manifest.html for keys and their definitions
 
 [[bin]]
-name = "ergomate"
+name = "deskup"
 path = "src/main.rs"
 
 [dependencies]

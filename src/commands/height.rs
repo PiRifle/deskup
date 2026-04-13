@@ -1,4 +1,4 @@
-//! `ergomate height <CM>` — move the desk to the specified height.
+//! `deskup height <CM>` — move the desk to the specified height.
 
 use anyhow::Result;
 

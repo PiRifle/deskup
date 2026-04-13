@@ -13,9 +13,9 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
 
 #[test]
 fn preset_go_debug_binding_completes_with_pid_simulation() {
-    let root = unique_temp_dir("ergomate-e2e-debug");
+    let root = unique_temp_dir("deskup-e2e-debug");
     let data_home = root.join("data-home");
-    let app_dir = data_home.join("ergomate");
+    let app_dir = data_home.join("deskup");
     fs::create_dir_all(&app_dir).expect("failed to create test data dir");
 
     let config = r#"{
@@ -44,11 +44,11 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
 }"#;
     fs::write(app_dir.join("presets.json"), presets).expect("failed to write presets.json");
 
-    let output = Command::new(env!("CARGO_BIN_EXE_ergomate"))
+    let output = Command::new(env!("CARGO_BIN_EXE_deskup"))
         .args(["-v", "preset", "go", "sit"])
         .env("XDG_DATA_HOME", &data_home)
         .output()
-        .expect("failed to run ergomate preset go sit");
+        .expect("failed to run deskup preset go sit");
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);

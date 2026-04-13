@@ -1,6 +1,6 @@
-//! `ergomate preset` — manage saved height presets.
+//! `deskup preset` — manage saved height presets.
 //!
-//! Presets are stored in `<data_dir>/ergomate/presets.json` and are
+//! Presets are stored in `<data_dir>/deskup/presets.json` and are
 //! completely independent of the desk hardware. The `go` subcommand reads
 //! the saved height and delegates movement to
 //! [`DeskService`](crate::core::session::DeskService).
@@ -47,11 +47,12 @@ pub async fn save(name: String, cm: f32) -> Result<()> {
 pub async fn go(target: &DeskConnectionTarget, name: String) -> Result<()> {
     validate_name(&name)?;
     let config = PresetConfig::load()?;
-    let cm = config.presets.get(&name).copied().with_context(|| {
-        format!(
-            "Preset '{name}' is not set. Use `ergomate preset save {name} <CM>` to configure it.",
-        )
-    })?;
+    let cm =
+        config.presets.get(&name).copied().with_context(|| {
+            format!(
+                "Preset '{name}' is not set. Use `deskup preset save {name} <CM>` to configure it.",
+            )
+        })?;
 
     let service = DeskService::connect(target).await?;
     height_util::move_to_height(&service, cm, &format!("Recalling preset '{name}'")).await?;

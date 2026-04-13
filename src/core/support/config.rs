@@ -1,13 +1,13 @@
 //! Persistent application configuration.
 //!
-//! Configuration is stored in `<data_dir>/ergomate/config.json` where
+//! Configuration is stored in `<data_dir>/deskup/config.json` where
 //! `data_dir` is the platform-appropriate user data directory:
 //!
 //! | Platform | Path                                          |
 //! |----------|-----------------------------------------------|
-//! | Linux    | `~/.local/share/ergomate/config.json`         |
-//! | macOS    | `~/Library/Application Support/ergomate/config.json` |
-//! | Windows  | `C:\Users\<user>\AppData\Roaming\ergomate\config.json` |
+//! | Linux    | `~/.local/share/deskup/config.json`         |
+//! | macOS    | `~/Library/Application Support/deskup/config.json` |
+//! | Windows  | `C:\Users\<user>\AppData\Roaming\deskup/config.json` |
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -23,7 +23,7 @@ const CONFIG_SCHEMA_VERSION: u32 = 2;
 #[derive(Debug, Default, Serialize, Deserialize)]
 pub struct Config {
     /// The Bluetooth device name (or name fragment) to connect to.
-    /// Set interactively via `ergomate scan` or overridden with `--device`.
+    /// Set interactively via `deskup scan` or overridden with `--device`.
     pub device: Option<String>,
 
     /// Persisted transport/scanner/protocol binding selected via scan.
@@ -35,7 +35,7 @@ impl Config {
     pub fn path() -> PathBuf {
         dirs::data_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("ergomate")
+            .join("deskup")
             .join("config.json")
     }
 
@@ -66,7 +66,7 @@ impl Config {
         let value: serde_json::Value = serde_json::from_str(content)?;
         let Some(raw_version) = value.get("version") else {
             bail!(
-                "Legacy config schema is no longer supported. Run `ergomate scan` to create a new config."
+                "Legacy config schema is no longer supported. Run `deskup scan` to create a new config."
             );
         };
         let version = raw_version
@@ -74,7 +74,7 @@ impl Config {
             .with_context(|| "Config schema version must be an unsigned integer")?;
         if version != u64::from(CONFIG_SCHEMA_VERSION) {
             bail!(
-                "Unsupported config schema version {} (supported: {}). Run `ergomate scan` to regenerate config.",
+                "Unsupported config schema version {} (supported: {}). Run `deskup scan` to regenerate config.",
                 version,
                 CONFIG_SCHEMA_VERSION
             );

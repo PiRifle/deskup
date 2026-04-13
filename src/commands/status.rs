@@ -1,4 +1,4 @@
-//! `ergomate status` — print the current desk height.
+//! `deskup status` — print the current desk height.
 
 use anyhow::Result;
 use serde::Serialize;
