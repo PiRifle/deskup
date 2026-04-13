@@ -4,28 +4,20 @@
 //!
 //! ```
 //! main.rs          CLI entry-point (clap arg parsing, command dispatch)
-//! config.rs        Persistent config (device, …) stored via `dirs`
-//! device/          Generic scanner/protocol contracts and helpers
-//! plugins/         Concrete scanner/protocol plugin collections
-//! bluetooth/       BLE adapter management and device discovery
-//! desk.rs          DeskService — high-level BLE session (connect / set_height / …)
-//! command/         CLI command handlers (thin wrappers around DeskService)
+//! core/            Runtime contracts, discovery, session, transports, persistence
+//! plugins/         Vendor plugin implementations (scanner/protocol/handler)
+//! commands/        CLI frontend handlers (thin wrappers around DeskService)
 //! ```
 
-mod bluetooth;
-mod command;
-mod config;
-mod desk;
-mod device;
+mod commands;
+mod core;
 mod plugins;
-mod preset_config;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
 use log::info;
 
-use crate::config::Config;
-use crate::desk::DeskConnectionTarget;
+use crate::core::{Config, DeskConnectionTarget};
 
 // ---------------------------------------------------------------------------
 // CLI definition
@@ -52,7 +44,7 @@ fn parse_height_arg(raw: &str) -> std::result::Result<f32, String> {
     let cm = raw
         .parse::<f32>()
         .map_err(|_| format!("`{raw}` is not a valid height in centimetres"))?;
-    command::height_util::validate_height_cm(cm).map_err(|err| err.to_string())?;
+    commands::height_util::validate_height_cm(cm).map_err(|err| err.to_string())?;
     Ok(cm)
 }
 
@@ -91,7 +83,7 @@ enum PresetCmd {
     /// Save a height to a named preset
     Save {
         /// Preset name (alphanumeric, dashes, underscores)
-        #[arg(value_name = "NAME", value_parser = command::preset::parse_name_arg)]
+        #[arg(value_name = "NAME", value_parser = commands::preset::parse_name_arg)]
         name: String,
         /// Height in centimetres
         #[arg(value_name = "CM", value_parser = parse_height_arg)]
@@ -100,7 +92,7 @@ enum PresetCmd {
     /// Move desk to the height stored in a named preset
     Go {
         /// Preset name
-        #[arg(value_name = "NAME", value_parser = command::preset::parse_name_arg)]
+        #[arg(value_name = "NAME", value_parser = commands::preset::parse_name_arg)]
         name: String,
     },
     /// List all saved presets
@@ -112,7 +104,7 @@ enum PresetCmd {
     /// Delete a preset
     Delete {
         /// Preset name
-        #[arg(value_name = "NAME", value_parser = command::preset::parse_name_arg)]
+        #[arg(value_name = "NAME", value_parser = commands::preset::parse_name_arg)]
         name: String,
     },
 }
@@ -154,23 +146,23 @@ async fn main() -> Result<()> {
     info!("ergomate-cli starting");
 
     match cli.command {
-        Commands::Scan { no_prompt } => command::scan::run(no_prompt).await,
+        Commands::Scan { no_prompt } => commands::scan::run(no_prompt).await,
         Commands::Height { cm } => {
             let target = resolve_target()?;
-            command::height::run(&target, cm).await
+            commands::height::run(&target, cm).await
         }
         Commands::Preset { cmd } => match cmd {
-            PresetCmd::Save { name, cm } => command::preset::save(name, cm).await,
+            PresetCmd::Save { name, cm } => commands::preset::save(name, cm).await,
             PresetCmd::Go { name } => {
                 let target = resolve_target()?;
-                command::preset::go(&target, name).await
+                commands::preset::go(&target, name).await
             }
-            PresetCmd::List { json } => command::preset::list(json).await,
-            PresetCmd::Delete { name } => command::preset::delete(name).await,
+            PresetCmd::List { json } => commands::preset::list(json).await,
+            PresetCmd::Delete { name } => commands::preset::delete(name).await,
         },
         Commands::Status { json } => {
             let target = resolve_target()?;
-            command::status::run(&target, json).await
+            commands::status::run(&target, json).await
         }
     }
 }
