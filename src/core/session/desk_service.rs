@@ -4,16 +4,14 @@ use anyhow::{anyhow, Context, Result};
 use btleplug::api::Peripheral as _;
 use log::info;
 
-use crate::core::contracts::{
-    DeskHandler, DeskProtocol, DeskTransport, TransportEndpoint, TransportKind,
-};
+use crate::core::contracts::{DeskHandler, DeskProtocol, DeskTransport, TransportEndpoint};
 use crate::core::discovery::PeripheralService;
 use crate::core::model::{DeviceBinding, ScannerClaim};
 use crate::core::registry::{
-    claim_virtual_by_name, claim_with_registered_scanners, resolve_handler_by_protocol_id,
+    claim_non_scanned_by_name, claim_with_registered_scanners, resolve_handler_by_protocol_id,
     resolve_protocol_by_id, resolve_protocol_by_scanner_id,
 };
-use crate::core::transports::{BleDeskTransport, VirtualDeskTransport};
+use crate::core::transports::{connect_transport_from_binding, transport_from_connected_endpoint};
 
 /// A connected session target.
 #[derive(Clone, Debug)]
@@ -39,14 +37,13 @@ impl DeskService {
             .and_then(|props| props.local_name)
             .unwrap_or_else(|| fallback_name.to_string());
 
-        claim_with_registered_scanners(&advertised_name, peripheral_service.peripheral())?.ok_or_else(
-            || {
+        let metadata = PeripheralService::handshake_metadata(peripheral_service.peripheral());
+        claim_with_registered_scanners(&advertised_name, &metadata)?.ok_or_else(|| {
                 anyhow!(
                     "No registered scanner matched connected device '{}'. Run `deskup scan` to select a compatible plugin.",
                     advertised_name
                 )
-            },
-        )
+            })
     }
 
     fn resolve_protocol_and_handler(
@@ -64,48 +61,33 @@ impl DeskService {
         Ok((protocol, handler))
     }
 
-// TODO: virtual device is a real device using a debug transport! why is it separate here? i thought devices were unified!
-    fn build_virtual_transport(binding: &DeviceBinding) -> Box<dyn DeskTransport> {
-        let endpoint = match &binding.endpoint {
-            TransportEndpoint::DebugVirtual(v) => v.clone(),
-            TransportEndpoint::BluetoothAddress(address) => {
-                format!("virtual://{}", address.replace(':', "-"))
-            }
-        };
-        Box::new(VirtualDeskTransport::new(endpoint))
-    }
-
     /// Connect to the desk and return a ready-to-use service handle.
     pub async fn connect(target: &DeskConnectionTarget) -> Result<Self> {
         match target {
             DeskConnectionTarget::NameFilter(device_name) => {
-                if let Some(virtual_claim) = claim_virtual_by_name(device_name)? {
-                    let (protocol_id, protocol) = resolve_protocol_by_scanner_id(
-                        virtual_claim.scanner_id,
-                    )
-                    .ok_or_else(|| {
-                        anyhow!(
-                            "No registered protocol declares scanner '{}'",
-                            virtual_claim.scanner_id
-                        )
-                    })?;
+                if let Some(claim) = claim_non_scanned_by_name(device_name)? {
+                    let (protocol_id, protocol) = resolve_protocol_by_scanner_id(claim.scanner_id)
+                        .ok_or_else(|| {
+                            anyhow!(
+                                "No registered protocol declares scanner '{}'",
+                                claim.scanner_id
+                            )
+                        })?;
                     let binding = DeviceBinding {
                         device_name: device_name.clone(),
-                        transport: virtual_claim.transport,
+                        transport: claim.transport,
                         endpoint: TransportEndpoint::DebugVirtual(
-                            virtual_claim
-                                .virtual_endpoint
-                                .unwrap_or("virtual://debug-device")
-                                .to_string(),
+                            claim.endpoint_hint.unwrap_or("device://debug").to_string(),
                         ),
-                        scanner_id: virtual_claim.scanner_id.to_string(),
-                        scanner_display_name: virtual_claim.scanner_display_name.to_string(),
+                        scanner_id: claim.scanner_id.to_string(),
+                        scanner_display_name: claim.scanner_display_name.to_string(),
                         protocol_id: protocol_id.to_string(),
                         protocol_display_name: protocol.display_name().to_string(),
                     };
-                    let (_protocol, handler) =
+                    let (protocol, handler) =
                         Self::resolve_protocol_and_handler(&binding.protocol_id)?;
-                    let transport = Self::build_virtual_transport(&binding);
+                    let transport =
+                        connect_transport_from_binding(&binding, protocol.as_ref()).await?;
                     return Ok(Self { transport, handler });
                 }
 
@@ -121,35 +103,13 @@ impl DeskService {
                         )
                     })?;
                 let (protocol, handler) = Self::resolve_protocol_and_handler(protocol_id)?;
-                let transport = match claim.transport {
-                    TransportKind::Bluetooth => {
-                        Box::new(BleDeskTransport::from_connected_service(
-                            peripheral_service,
-                            protocol.as_ref(),
-                        )?) as Box<dyn DeskTransport>
-                    }
-                    TransportKind::Debug => {
-                        return Err(anyhow!(
-                            "Scanner '{}' returned debug transport over BLE discovery, which is unsupported",
-                            claim.scanner_display_name
-                        ))
-                    }
-                };
+                let transport =
+                    transport_from_connected_endpoint(peripheral_service, protocol.as_ref())?;
                 Ok(Self { transport, handler })
             }
             DeskConnectionTarget::SavedBinding(binding) => {
                 let (protocol, handler) = Self::resolve_protocol_and_handler(&binding.protocol_id)?;
-                let transport = match binding.transport {
-                    TransportKind::Bluetooth => {
-                        let peripheral_service =
-                            PeripheralService::connect_from_binding(binding).await?;
-                        Box::new(BleDeskTransport::from_connected_service(
-                            peripheral_service,
-                            protocol.as_ref(),
-                        )?) as Box<dyn DeskTransport>
-                    }
-                    TransportKind::Debug => Self::build_virtual_transport(binding),
-                };
+                let transport = connect_transport_from_binding(binding, protocol.as_ref()).await?;
                 Ok(Self { transport, handler })
             }
         }

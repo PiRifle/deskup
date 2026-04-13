@@ -7,7 +7,7 @@ use log::{debug, info, warn};
 use std::time::Duration;
 use tokio::time;
 
-use crate::core::contracts::TransportEndpoint;
+use crate::core::contracts::{HandshakeMetadata, TransportEndpoint};
 use crate::core::model::DeviceBinding;
 
 /// CCCD (Client Characteristic Configuration Descriptor) UUID — enables notifications.
@@ -17,8 +17,6 @@ const CONNECT_RETRY_DELAY_MS: u64 = 450;
 const ACTIVE_SCAN_TIMEOUT_SECS: u64 = 10;
 const ACTIVE_SCAN_POLL_MS: u64 = 350;
 const ACTIVE_CONNECT_COOLDOWN_MS: u64 = 1200;
-
-// TODO: the bluetooth is a transport, it shouldnt be a global peripherial service.s
 
 /// Wrapper service around a connected BLE peripheral.
 pub struct PeripheralService {
@@ -273,6 +271,17 @@ impl PeripheralService {
     /// Access the wrapped peripheral.
     pub fn peripheral(&self) -> &Peripheral {
         &self.peripheral
+    }
+
+    /// Capture transport-agnostic handshake metadata from a connected peripheral.
+    pub fn handshake_metadata(peripheral: &Peripheral) -> HandshakeMetadata {
+        HandshakeMetadata {
+            characteristic_uuids: peripheral
+                .characteristics()
+                .iter()
+                .map(|c| c.uuid.to_string())
+                .collect(),
+        }
     }
 
     /// Enable notifications on a characteristic for the wrapped peripheral.
