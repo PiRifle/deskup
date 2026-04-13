@@ -25,12 +25,6 @@ fn handler_factory() -> Box<dyn DeskHandler> {
 }
 
 pub fn register(registry: &mut PluginRegistry) {
-    // Opt-in debug plugin for end-to-end plugin-path verification.
-    // Enable with: ERGOMATE_DEBUG_PLUGIN=1
-    if std::env::var_os("ERGOMATE_DEBUG_PLUGIN").is_none() {
-        return;
-    }
-
     registry.register_scanner_factory(scanner_factory);
     registry.register_protocol_factory(
         protocols::debug_protocol::DEBUG_PROTOCOL_ID,

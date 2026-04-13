@@ -3,7 +3,7 @@
 use anyhow::{anyhow, Context, Result};
 use btleplug::api::{Central, Manager as _, Peripheral as _, ScanFilter};
 use btleplug::platform::{Adapter, Manager, Peripheral};
-use log::{debug, info};
+use log::{debug, info, warn};
 use std::collections::{BTreeMap, HashSet};
 use std::time::Duration;
 use tokio::task::JoinSet;
@@ -317,6 +317,14 @@ impl RealtimeDeskScanner {
     pub async fn stop(&mut self) -> Result<()> {
         let pending: Vec<String> = self.validating.iter().cloned().collect();
         self.validation_tasks.abort_all();
+        while self.validation_tasks.try_join_next().is_some() {}
+
+        if let Some(adapter) = &self.adapter {
+            if let Err(err) = disconnect_pending_candidates(adapter, &pending).await {
+                warn!("Failed to fully clean up pending validation connections: {err:#}");
+            }
+        }
+
         self.validating.clear();
         for address in pending {
             if let Some(device) = self.devices.get_mut(&address) {
@@ -393,12 +401,59 @@ async fn claim_device_with_retries(p: &Peripheral, name: &str) -> ClaimDeviceOut
 async fn claim_device(p: &Peripheral, name: &str) -> Result<Option<ScannerClaim>> {
     debug!("Attempting to connect to candidate '{}'", name);
     p.connect().await.context("Failed to connect")?;
-    p.discover_services()
+
+    let claim_result = async {
+        p.discover_services()
+            .await
+            .context("Failed to discover services")?;
+        claim_with_registered_scanners(name, p)
+    }
+    .await;
+
+    if let Err(err) = p.disconnect().await {
+        debug!("Failed to disconnect candidate '{}': {}", name, err);
+    }
+
+    claim_result
+}
+
+async fn disconnect_pending_candidates(adapter: &Adapter, pending: &[String]) -> Result<()> {
+    if pending.is_empty() {
+        return Ok(());
+    }
+    let pending_set: HashSet<&str> = pending.iter().map(String::as_str).collect();
+    let peripherals = adapter
+        .peripherals()
         .await
-        .context("Failed to discover services")?;
-    let claim = claim_with_registered_scanners(name, p)?;
-    let _ = p.disconnect().await;
-    Ok(claim)
+        .context("Failed to list peripherals")?;
+
+    for peripheral in peripherals {
+        let Some(props) = peripheral.properties().await.ok().flatten() else {
+            continue;
+        };
+        let address = props.address.to_string();
+        if !pending_set.contains(address.as_str()) {
+            continue;
+        }
+
+        let is_connected = peripheral
+            .is_connected()
+            .await
+            .with_context(|| format!("Failed to read connection state for {}", address))?;
+        if !is_connected {
+            continue;
+        }
+        if let Err(err) = peripheral.disconnect().await {
+            warn!(
+                "Failed to disconnect pending validation candidate '{}': {}",
+                address, err
+            );
+        } else {
+            debug!("Disconnected pending validation candidate '{}'", address);
+        }
+    }
+
+    Ok(())
 }
 
 fn matches_any_scanner_advertisement(name: &str) -> Result<bool> {
