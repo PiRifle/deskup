@@ -3,7 +3,7 @@
 use anyhow::Result;
 use futures::{future::LocalBoxFuture, StreamExt};
 use log::info;
-use tokio::time::{timeout, Duration};
+use tokio::time::{sleep, timeout, Duration};
 
 use crate::core::contracts::{DeskHandler, DeskProtocol, DeskTransport};
 use crate::plugins::aoke::protocols::aoke_protocol::AokeProtocol;
@@ -14,6 +14,8 @@ const MOVE_TIMEOUT_SECS: u64 = 35;
 const STATUS_TIMEOUT_SECS: u64 = 10;
 /// Tolerance in cm within which the desk is considered to have reached target.
 const TOLERANCE_CM: f32 = 0.5;
+/// Delay before issuing stop to emulate real desk controller debounce.
+const STOP_DELAY_MS: u64 = 350;
 
 pub struct AokeHandler {
     protocol: AokeProtocol,
@@ -84,6 +86,7 @@ impl DeskHandler for AokeHandler {
 
     fn stop<'a>(&'a self, transport: &'a dyn DeskTransport) -> LocalBoxFuture<'a, Result<()>> {
         Box::pin(async move {
+            sleep(Duration::from_millis(STOP_DELAY_MS)).await;
             let cmd = self.protocol.encode_stop();
             info!("Sending stop command: {:02x?}", cmd);
             transport.send_packet(cmd).await
