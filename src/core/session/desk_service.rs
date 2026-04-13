@@ -64,6 +64,7 @@ impl DeskService {
         Ok((protocol, handler))
     }
 
+// TODO: virtual device is a real device using a debug transport! why is it separate here? i thought devices were unified!
     fn build_virtual_transport(binding: &DeviceBinding) -> Box<dyn DeskTransport> {
         let endpoint = match &binding.endpoint {
             TransportEndpoint::DebugVirtual(v) => v.clone(),
