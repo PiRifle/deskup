@@ -18,6 +18,8 @@ const ACTIVE_SCAN_TIMEOUT_SECS: u64 = 10;
 const ACTIVE_SCAN_POLL_MS: u64 = 350;
 const ACTIVE_CONNECT_COOLDOWN_MS: u64 = 1200;
 
+// TODO: the bluetooth is a transport, it shouldnt be a global peripherial service.s
+
 /// Wrapper service around a connected BLE peripheral.
 pub struct PeripheralService {
     peripheral: Peripheral,

@@ -14,6 +14,7 @@ use crossterm::{
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
+use futures::future::try_join_all;
 use indicatif::ProgressBar;
 use ratatui::{
     backend::CrosstermBackend,
@@ -66,22 +67,26 @@ async fn run_non_interactive_scan() -> Result<()> {
 
     spinner.finish_and_clear();
 
+    let ble_devices = try_join_all(devices.iter().map(|d| async move {
+        let props = d.properties().await?;
+        Ok::<Option<(String, String)>, anyhow::Error>(props.map(|p| {
+            (
+                p.local_name.unwrap_or_else(|| "(unnamed)".into()),
+                p.address.to_string(),
+            )
+        }))
+    }))
+    .await?;
+
     let mut discovered: Vec<(String, String)> = Vec::new();
     let mut seen_addresses = HashSet::new();
-
-    for d in virtual_devices {
-        if seen_addresses.insert(d.address.clone()) {
-            discovered.push((d.name, d.address));
-        }
-    }
-
-    for d in &devices {
-        if let Some(props) = d.properties().await? {
-            let name = props.local_name.unwrap_or_else(|| "(unnamed)".into());
-            let addr = props.address.to_string();
-            if seen_addresses.insert(addr.clone()) {
-                discovered.push((name, addr));
-            }
+    for (name, address) in virtual_devices
+        .into_iter()
+        .map(|d| (d.name, d.address))
+        .chain(ble_devices.into_iter().flatten())
+    {
+        if seen_addresses.insert(address.clone()) {
+            discovered.push((name, address));
         }
     }
 

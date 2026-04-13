@@ -21,6 +21,7 @@ const VALIDATION_TIMEOUT_SECS: u64 = 7;
 const VALIDATION_MAX_ATTEMPTS: u8 = 3;
 const VALIDATION_RETRY_DELAY_MS: u64 = 350;
 
+// TODO: this shouldnt exist, virtual devices should use the same functions but different transport.
 pub fn virtual_scan_devices() -> Result<Vec<ScanDevice>> {
     let mut devices: BTreeMap<String, ScanDevice> = BTreeMap::new();
 
@@ -76,14 +77,17 @@ pub fn virtual_scan_devices() -> Result<Vec<ScanDevice>> {
 pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     let manager = Manager::new()
         .await
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
         .context("Failed to create BLE manager")?;
     let adapters = manager
         .adapters()
         .await
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
         .context("Failed to list BLE adapters")?;
 
     let adapter = adapters.into_iter().next();
     let Some(adapter) = adapter else {
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
         info!("No Bluetooth adapters found; continuing without BLE scan");
         return Ok(Vec::new());
     };
@@ -93,6 +97,7 @@ pub async fn scan_for_devices(name_filter: &str) -> Result<Vec<Peripheral>> {
     adapter
         .start_scan(ScanFilter::default())
         .await
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
         .context("Failed to start BLE scan")?;
 
     info!("Scan started, discovering devices...");
@@ -182,10 +187,14 @@ impl RealtimeDeskScanner {
     pub async fn new(name_filter: &str) -> Result<Self> {
         let manager = Manager::new()
             .await
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
+
             .context("Failed to create BLE manager")?;
         let adapters = manager
             .adapters()
             .await
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
+
             .context("Failed to list BLE adapters")?;
         let adapter = adapters.into_iter().next();
 
@@ -193,6 +202,8 @@ impl RealtimeDeskScanner {
             adapter_ref
                 .start_scan(ScanFilter::default())
                 .await
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
+                
                 .context("Failed to start BLE scan")?;
         } else {
             info!("No Bluetooth adapters found; realtime scanner will run virtual scanners only");
@@ -336,6 +347,8 @@ impl RealtimeDeskScanner {
             adapter
                 .stop_scan()
                 .await
+        // TODO: the bluetooth is a transport, it shouldnt be mentioned here. what about wifi?
+
                 .context("Failed to stop BLE scan")?;
         }
         Ok(())

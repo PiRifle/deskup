@@ -45,7 +45,14 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
     fs::write(app_dir.join("presets.json"), presets).expect("failed to write presets.json");
 
     let output = Command::new(env!("CARGO_BIN_EXE_deskup"))
-        .args(["-v", "--device", "debug-virtual-device", "preset", "go", "sit"])
+        .args([
+            "-v",
+            "--device",
+            "debug-virtual-device",
+            "preset",
+            "go",
+            "sit",
+        ])
         .env("XDG_DATA_HOME", &data_home)
         .output()
         .expect("failed to run deskup preset go sit");

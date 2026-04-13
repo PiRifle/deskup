@@ -37,11 +37,13 @@ pub trait ScannerPlugin: Send + Sync {
     /// Slow validation after connect+discover.
     fn handshake_match(&self, peripheral: &Peripheral) -> bool;
 
+
+    // TODO: the bluetooth is a transport, it shouldnt be specified in this scannerplugin
     /// Optional virtual endpoint for non-Bluetooth scanners.
     fn virtual_endpoint(&self) -> Option<&'static str> {
         None
     }
-
+    // TODO: the bluetooth is a transport, it shouldnt be specified in this scannerplugin
     /// Optional virtual device display name for non-Bluetooth scanners.
     fn virtual_device_name(&self) -> Option<&'static str> {
         None
