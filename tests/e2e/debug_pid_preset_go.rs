@@ -47,31 +47,23 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
     let (app_dir, env_overrides) = test_data_layout(&root);
     fs::create_dir_all(&app_dir).expect("failed to create test data dir");
 
-    let config = r#"{
-  "version": 2,
-  "device": "debug-virtual-device",
-  "binding": {
-    "device_name": "debug-virtual-device",
-    "transport": "debug",
-    "endpoint": {
-      "kind": "debug_virtual",
-      "value": "virtual://debug-1"
-    },
-    "scanner_id": "debug-blt-scanner-v1",
-    "scanner_display_name": "Debug BLT Scanner",
-    "protocol_id": "debug-protocol-v1",
-    "protocol_display_name": "Debug Protocol V1"
-  }
-}"#;
-    fs::write(app_dir.join("config.json"), config).expect("failed to write config.json");
+        let mut save_command = Command::new(env!("CARGO_BIN_EXE_deskup"));
+        save_command.args(["preset", "save", "sit", "98"]);
+        for (key, value) in &env_overrides {
+                save_command.env(key, value);
+        }
 
-    let presets = r#"{
-  "version": 1,
-  "presets": {
-    "sit": 98.0
-  }
-}"#;
-    fs::write(app_dir.join("presets.json"), presets).expect("failed to write presets.json");
+        let save_output = save_command
+                .output()
+                .expect("failed to run deskup preset save sit 98");
+        let save_stdout = String::from_utf8_lossy(&save_output.stdout);
+        let save_stderr = String::from_utf8_lossy(&save_output.stderr);
+        assert!(
+                save_output.status.success(),
+                "preset save failed\nstdout:\n{}\nstderr:\n{}",
+                save_stdout,
+                save_stderr
+        );
 
     let mut command = Command::new(env!("CARGO_BIN_EXE_deskup"));
     command.args([
