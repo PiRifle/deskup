@@ -98,8 +98,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cd target/${{ matrix.target }}/release
-          7z a ${{ github.workspace }}/${{ matrix.asset_name }}.${{ matrix.archive_ext }} deskup.exe
+          cd "target/${{ matrix.target }}/release"
+          7z a "${GITHUB_WORKSPACE}/${{ matrix.asset_name }}.${{ matrix.archive_ext }}" deskup.exe
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
