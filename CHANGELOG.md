@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Hardened BLE connection path by removing blocking lookup during async scan/connect.
 - Added input validation for height values (finite, positive, and representable on wire format).
 - Aligned project metadata and documentation with current repository URLs and CLI command surface.
+- Bumped MSRV to Rust 1.86 and upgraded `ratatui` to 0.30 and `crossterm` to 0.29, clearing `RUSTSEC-2024-0436` and `RUSTSEC-2026-0002`.
+
+### Added
+- `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, pull-request template, and Dependabot configuration for `cargo` and `github-actions` ecosystems.
+- README status badges (CI, security audit, license, Rust version) and a proper License section.
+- `rust-version` field in `Cargo.toml` to enforce MSRV.
+- Architecture documentation: `docs/architecture.md` with C4 diagrams (Context, Container, Component) and a per-component reference under `docs/components/`.
+- `docs/EXTENDING.md` (new-plugin guide) and `docs/MAINTAINING.md` (maintainer guide).
 
 ## [0.1.0]
 

@@ -29,5 +29,4 @@ This repository runs automated dependency advisory checks (`cargo-audit`) in Git
 - Pull requests targeting `main`
 - A weekly schedule
 
-Current exception:
-- `RUSTSEC-2024-0436` (`paste` unmaintained) is ignored in CI because it is an informational, transitive dependency warning introduced via `ratatui`.
+No advisory exceptions are currently configured. If a future advisory needs to be temporarily ignored, document it here with the RUSTSEC ID, rationale, affected dependency path, and the planned remediation.

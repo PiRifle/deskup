@@ -2,6 +2,11 @@
 
 # deskup
 
+[![CI](https://github.com/PiRifle/deskup/actions/workflows/ci.yml/badge.svg)](https://github.com/PiRifle/deskup/actions/workflows/ci.yml)
+[![Security audit](https://github.com/PiRifle/deskup/actions/workflows/security.yml/badge.svg)](https://github.com/PiRifle/deskup/actions/workflows/security.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+[![Rust 1.86+](https://img.shields.io/badge/rust-1.86%2B-orange.svg)](https://www.rust-lang.org)
+
 A modular desk control framework built on protocol reverse engineering and AI-driven vibecoding. Deskup enables seamless integration with multiple standing desk manufacturers through an extensible plugin architecture, starting with AOKE and expanding to support any desk with a discoverable protocol.
 
 ## What is deskup?
@@ -58,6 +63,8 @@ deskup position
 
 ## Architecture
 
+For an end-to-end overview with C4 diagrams (System Context, Container, Component) and request flows, see [`docs/architecture.md`](./docs/architecture.md). Every module has a one-page reference in [`docs/components/`](./docs/components/README.md).
+
 ### Core Components
 
 - **CLI Layer** (`src/commands/`): User-facing command interface
@@ -96,7 +103,7 @@ Deskup embodies a philosophy of practical reverse engineering and extensibility:
 
 ### Requirements
 
-- Rust 1.70+
+- Rust 1.86+ (see `rust-version` in `Cargo.toml`)
 - Linux/macOS/Windows with Bluetooth support
 
 ### Building
@@ -137,11 +144,11 @@ See [SECURITY.md](./SECURITY.md) for security policies and incident reporting.
 
 ## License
 
-[Add your license here]
+This project is licensed under the [MIT License](./LICENSE).
 
 ## Contributing
 
-Contributions are welcome! Whether you're reverse-engineering a new desk protocol, improving the plugin system, or fixing bugs—check out [DEVELOPMENT.md](./docs/DEVELOPMENT.md) for setup and guidelines.
+Contributions are welcome! Whether you're reverse-engineering a new desk protocol, improving the plugin system, or fixing bugs — start with [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md). All participants are expected to follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
 
 ## Acknowledgments
 
