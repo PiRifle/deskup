@@ -290,7 +290,7 @@ fn draw_picker(
                     Constraint::Min(4),
                     Constraint::Length(2),
                 ])
-                .split(frame.size());
+                .split(frame.area());
 
             frame.render_widget(
                 Paragraph::new("Live device picker (↑/↓ move, Enter select, Esc cancel)"),

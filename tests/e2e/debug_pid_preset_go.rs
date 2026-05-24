@@ -44,6 +44,12 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
 }"#;
     fs::write(app_dir.join("presets.json"), presets).expect("failed to write presets.json");
 
+    // Convert path to string for environment variable
+    let data_home_str = data_home
+        .to_str()
+        .expect("data_home path is not valid UTF-8")
+        .to_string();
+
     let output = Command::new(env!("CARGO_BIN_EXE_deskup"))
         .args([
             "-v",
@@ -53,7 +59,8 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
             "go",
             "sit",
         ])
-        .env("XDG_DATA_HOME", &data_home)
+        .env("XDG_DATA_HOME", &data_home_str)
+        .env("HOME", root.join("home").to_str().unwrap_or("/tmp"))
         .output()
         .expect("failed to run deskup preset go sit");
 

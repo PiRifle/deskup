@@ -2,6 +2,7 @@
 name = "deskup"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.86"
 description = "CLI tool to control AOKE Bluetooth desks"
 license = "MIT"
 authors = ["Piotr Czirnia"]
@@ -41,6 +42,6 @@ indicatif = "0.18"
 # Cross-platform standard directory paths (home, config, data, …)
 dirs = "6"
 # Terminal event handling for live picker updates
-crossterm = "0.27"
+crossterm = "0.29"
 # Terminal UI library for live picker rendering
-ratatui = { version = "0.26", default-features = false, features = ["crossterm"] }
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }

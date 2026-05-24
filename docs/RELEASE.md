@@ -110,9 +110,7 @@ git checkout -b hotfix/0.2.1 v0.2.0
 
 # Make your fix
 git add .
-git commit -m "Fix critical bug
-
-Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
+git commit -m "Fix critical bug"
 
 # Update version and changelog
 # Then tag and push

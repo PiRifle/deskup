@@ -1,8 +1,14 @@
 # deskup development guide
 
 This document focuses on developing and releasing the CLI itself.
-For protocol internals and capture findings, see `docs/protocol.md` and
-`docs/reverse_engineering.md`.
+
+**Where to read next:**
+
+- [Architecture overview & C4 diagrams](./architecture.md) — start here.
+- [Component reference](./components/README.md) — one page per component.
+- [Extending deskup](./EXTENDING.md) — add a new desk plugin.
+- [Maintaining deskup](./MAINTAINING.md) — deps, CI, releases, security.
+- [Protocol internals](./protocol.md) and [reverse engineering](./reverse_engineering.md).
 
 ---
 
