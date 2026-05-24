@@ -121,9 +121,15 @@ cargo test
 ### Code Quality
 
 ```bash
-cargo fmt -- --check
-cargo clippy -- -D warnings
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
 cargo test
+```
+
+Enable repository hooks once per clone to run lint checks automatically before push:
+
+```bash
+git config core.hooksPath .githooks
 ```
 
 ## Supported Desks
