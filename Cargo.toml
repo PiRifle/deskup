@@ -22,7 +22,7 @@ path = "src/main.rs"
 # CLI argument parsing
 clap = { version = "4", features = ["derive"] }
 # Bluetooth Low Energy
-btleplug = "0.11"
+btleplug = "0.12"
 # Async runtime
 tokio = { version = "1", features = ["full"] }
 # Serialization / deserialization (for config and protocol frames)
