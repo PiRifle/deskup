@@ -4,12 +4,15 @@ use anyhow::{anyhow, Context, Result};
 use btleplug::api::Peripheral as _;
 use log::info;
 
-use crate::core::contracts::{DeskHandler, DeskProtocol, DeskTransport, TransportEndpoint};
+use crate::core::contracts::{
+    DeskHandler, DeskProtocol, DeskTransport, TransportEndpoint, TransportKind,
+};
 use crate::core::discovery::PeripheralService;
 use crate::core::model::{DeviceBinding, ScannerClaim};
 use crate::core::registry::{
-    claim_non_scanned_by_name, claim_with_registered_scanners, resolve_handler_by_protocol_id,
-    resolve_protocol_by_id, resolve_protocol_by_scanner_id,
+    claim_non_scanned_by_name, claim_with_registered_scanners, debug_devices_enabled,
+    disabled_opt_in_scanner_matching, resolve_handler_by_protocol_id, resolve_protocol_by_id,
+    resolve_protocol_by_scanner_id,
 };
 use crate::core::transports::{connect_transport_from_binding, transport_from_connected_endpoint};
 
@@ -91,6 +94,15 @@ impl DeskService {
                     return Ok(Self { transport, handler });
                 }
 
+                if let Some(hidden) = disabled_opt_in_scanner_matching(device_name)? {
+                    return Err(anyhow!(
+                        "Device name '{}' matches the disabled '{}' plugin. \
+                         Pass --enable-debug-devices (or set DESKUP_ENABLE_DEBUG_DEVICES=1) to use it.",
+                        device_name,
+                        hidden
+                    ));
+                }
+
                 let peripheral_service = PeripheralService::connect(device_name).await?;
                 let claim =
                     Self::resolve_claim_for_connected_service(&peripheral_service, device_name)
@@ -108,6 +120,14 @@ impl DeskService {
                 Ok(Self { transport, handler })
             }
             DeskConnectionTarget::SavedBinding(binding) => {
+                if binding.transport == TransportKind::Debug && !debug_devices_enabled() {
+                    return Err(anyhow!(
+                        "Saved device '{}' uses the debug transport, which is disabled. \
+                         Pass --enable-debug-devices (or set DESKUP_ENABLE_DEBUG_DEVICES=1) to use it, \
+                         or run `deskup scan` to bind to a real device.",
+                        binding.device_name
+                    ));
+                }
                 let (protocol, handler) = Self::resolve_protocol_and_handler(&binding.protocol_id)?;
                 let transport = connect_transport_from_binding(binding, protocol.as_ref()).await?;
                 Ok(Self { transport, handler })

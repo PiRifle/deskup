@@ -1,6 +1,20 @@
 //! Central plugin registry with registration pattern.
+//!
+//! The registry is initialised exactly once per process (factories are cheap
+//! `fn` pointers) and cached behind a `OnceLock`. Hot scan paths read from the
+//! cached registry instead of rebuilding it on every call.
+//!
+//! Some plugins are *opt-in* — e.g. the synthetic debug scanner used for
+//! plugin-path verification. Those plugins are filtered out of every public
+//! enumeration unless `set_debug_devices_enabled(true)` has been called
+//! (typically via the global `--enable-debug-devices` CLI flag or the
+//! `DESKUP_ENABLE_DEBUG_DEVICES=1` env var). Caching is intentionally of the
+//! *unfiltered* registry so that toggling the gate at runtime (e.g. between
+//! tests) always reflects the current state without staleness.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::OnceLock;
 
 use anyhow::Result;
 
@@ -71,14 +85,51 @@ impl PluginRegistry {
 
 include!(concat!(env!("OUT_DIR"), "/plugin_registry_gen.rs"));
 
-fn build_registry() -> PluginRegistry {
-    let mut registry = PluginRegistry::new();
-    register_generated_plugins(&mut registry);
-    registry
+// ---------------------------------------------------------------------------
+// Registry caching and opt-in gating
+// ---------------------------------------------------------------------------
+
+static REGISTRY: OnceLock<PluginRegistry> = OnceLock::new();
+static DEBUG_DEVICES_ENABLED: AtomicBool = AtomicBool::new(false);
+
+fn registry() -> &'static PluginRegistry {
+    REGISTRY.get_or_init(|| {
+        let mut registry = PluginRegistry::new();
+        register_generated_plugins(&mut registry);
+        registry
+    })
 }
 
+/// Enable or disable enumeration of opt-in plugins (debug devices).
+///
+/// Idempotent and cheap. Intended to be called once at startup from `main`,
+/// but safe to flip in tests provided no scanner enumeration is in flight.
+pub fn set_debug_devices_enabled(enabled: bool) {
+    DEBUG_DEVICES_ENABLED.store(enabled, Ordering::Relaxed);
+}
+
+/// Whether opt-in (debug) plugins are currently enabled.
+pub fn debug_devices_enabled() -> bool {
+    DEBUG_DEVICES_ENABLED.load(Ordering::Relaxed)
+}
+
+fn scanner_is_visible(scanner: &dyn ScannerPlugin) -> bool {
+    !scanner.requires_explicit_opt_in() || debug_devices_enabled()
+}
+
+// ---------------------------------------------------------------------------
+// Public API — every enumeration helper respects the opt-in gate.
+// Lookup-by-id helpers (`resolve_protocol_by_id`, `resolve_handler_by_protocol_id`)
+// stay unfiltered so saved bindings remain runnable when the gate is on; the
+// gate for saved bindings is enforced at connection time by `DeskService`.
+// ---------------------------------------------------------------------------
+
 pub fn registered_scanner_plugins() -> Result<Vec<Box<dyn ScannerPlugin>>> {
-    build_registry().instantiate_scanners()
+    let scanners = registry().instantiate_scanners()?;
+    Ok(scanners
+        .into_iter()
+        .filter(|s| scanner_is_visible(s.as_ref()))
+        .collect())
 }
 
 pub fn claim_with_registered_scanners(
@@ -97,17 +148,17 @@ pub fn claim_with_registered_scanners(
 }
 
 pub fn resolve_protocol_by_id(id: &str) -> Option<Box<dyn DeskProtocol>> {
-    build_registry().instantiate_protocol(id)
+    registry().instantiate_protocol(id)
 }
 
 pub fn resolve_handler_by_protocol_id(protocol_id: &str) -> Option<Box<dyn DeskHandler>> {
-    build_registry().instantiate_handler(protocol_id)
+    registry().instantiate_handler(protocol_id)
 }
 
 pub fn resolve_protocol_by_scanner_id(
     scanner_id: &str,
 ) -> Option<(&'static str, Box<dyn DeskProtocol>)> {
-    build_registry().instantiate_protocol_for_scanner(scanner_id)
+    registry().instantiate_protocol_for_scanner(scanner_id)
 }
 
 pub fn claim_non_scanned_by_name(name: &str) -> Result<Option<ScannerClaim>> {
@@ -120,4 +171,98 @@ pub fn claim_non_scanned_by_name(name: &str) -> Result<Option<ScannerClaim>> {
         }
     }
     Ok(None)
+}
+
+/// If a scanner that *would* match `name` is currently hidden behind the
+/// opt-in gate, return its display name. Used to give a clear "pass
+/// --enable-debug-devices" message instead of a generic "device not found".
+pub fn disabled_opt_in_scanner_matching(name: &str) -> Result<Option<&'static str>> {
+    if debug_devices_enabled() {
+        return Ok(None);
+    }
+    for scanner in registry().instantiate_scanners()? {
+        if scanner.requires_explicit_opt_in() && scanner.advertisement_match(name) {
+            return Ok(Some(scanner.display_name()));
+        }
+    }
+    Ok(None)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+
+    /// Serialise tests that mutate the global debug-devices gate so they
+    /// don't see each other's writes under `cargo test`'s parallel runner.
+    static GATE_GUARD: Mutex<()> = Mutex::new(());
+
+    fn with_debug_enabled<R>(enabled: bool, f: impl FnOnce() -> R) -> R {
+        let _lock = GATE_GUARD
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let prev = debug_devices_enabled();
+        set_debug_devices_enabled(enabled);
+        let out = f();
+        set_debug_devices_enabled(prev);
+        out
+    }
+
+    #[test]
+    fn excludes_opt_in_scanners_by_default() {
+        with_debug_enabled(false, || {
+            let ids: Vec<_> = registered_scanner_plugins()
+                .expect("registry")
+                .into_iter()
+                .map(|s| s.id())
+                .collect();
+            assert!(
+                !ids.iter().any(|id| id.contains("debug")),
+                "debug scanner leaked into default enumeration: {ids:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn includes_opt_in_scanners_when_enabled() {
+        with_debug_enabled(true, || {
+            let ids: Vec<_> = registered_scanner_plugins()
+                .expect("registry")
+                .into_iter()
+                .map(|s| s.id())
+                .collect();
+            assert!(
+                ids.iter().any(|id| id.contains("debug")),
+                "debug scanner missing after enabling opt-in: {ids:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn claim_non_scanned_skips_debug_when_disabled() {
+        with_debug_enabled(false, || {
+            let claim = claim_non_scanned_by_name("debug-virtual-device").expect("claim ok");
+            assert!(claim.is_none(), "debug scanner should be gated off");
+        });
+    }
+
+    #[test]
+    fn claim_non_scanned_matches_debug_when_enabled() {
+        with_debug_enabled(true, || {
+            let claim = claim_non_scanned_by_name("debug-virtual-device").expect("claim ok");
+            assert!(claim.is_some(), "debug scanner should match when enabled");
+        });
+    }
+
+    #[test]
+    fn disabled_opt_in_matcher_reports_hidden_match() {
+        with_debug_enabled(false, || {
+            let hit = disabled_opt_in_scanner_matching("debug-virtual-device").expect("ok");
+            assert!(hit.is_some(), "expected hidden debug scanner match");
+        });
+        with_debug_enabled(true, || {
+            let hit = disabled_opt_in_scanner_matching("debug-virtual-device").expect("ok");
+            assert!(hit.is_none(), "gate disabled, helper must return None");
+        });
+    }
 }
