@@ -92,7 +92,7 @@ jobs:
           7z a ${{ github.workspace }}/${{ matrix.asset_name }}.${{ matrix.archive_ext }} deskup.exe
 
       - name: Upload artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.asset_name }}
           path: ${{ matrix.asset_name }}.${{ matrix.archive_ext }}
