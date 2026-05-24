@@ -4,7 +4,7 @@
 
 Production plugin for AOKE-family standing desks (BLE devices advertised as
 `BLT_*`). This is the canonical reference implementation; reverse-engineering
-notes live in [`protocol.md`](../protocol.md).
+notes live in [`protocol/aoke/README.md`](../protocol/aoke/README.md).
 
 ## Source
 
@@ -34,7 +34,7 @@ This constant is **public surface** — it is persisted in user config.
 
 Move-up, move-down, and stop frames are constructed in
 `support/frames/*.rs`. Each builder is unit-tested. The checksum is documented
-in [`protocol.md`](../protocol.md).
+in [`protocol/aoke/README.md`](../protocol/aoke/README.md).
 
 ## Depends on
 

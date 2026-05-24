@@ -1,6 +1,6 @@
 //! BLE frame encoding and decoding for the AOKE desk protocol.
 //!
-//! See `docs/protocol.md` for the complete protocol specification.
+//! See `docs/protocol/aoke/README.md` for the complete protocol specification.
 //!
 //! ## Frame types
 //!

@@ -14,19 +14,19 @@ After you have exported a Wireshark CSV from an HCI capture, ask an agent to:
 - Suggest candidate frame boundaries given the `[START: 0xF1]` framing byte.
 - Map payload bytes to known heights (cm) by correlating with your recorded
   test actions.
-- Update `docs/protocol.md` with confirmed handle observations, UUID values,
+- Update `docs/protocol/aoke/README.md` with confirmed handle observations, UUID values,
   and per-command byte maps.
 
 **Suggested prompt template:**
 
 ```
 I've attached a Wireshark CSV (`captures/<session>.csv`).
-The BLE frame format is documented in docs/protocol.md (placeholder values).
+The BLE frame format is documented in docs/protocol/aoke/README.md (placeholder values).
 Please:
 1. Identify unique command types by clustering payload patterns.
 2. Propose concrete values for CMD, PAYLOAD, and CHECKSUM fields for each
    command.
-3. Output the result as an updated `docs/protocol.md` table.
+3. Output the result as an updated `docs/protocol/aoke/README.md` table.
 ```
 
 ---
@@ -34,7 +34,7 @@ Please:
 ## 2. Rust protocol implementation
 
 **When to use an agent:**  
-Once `docs/protocol.md` has real values, ask an agent to:
+Once `docs/protocol/aoke/README.md` has real values, ask an agent to:
 
 - Replace protocol/scanner UUID constants in the owning plugin modules
   (`src/plugins/aoke/protocol.rs`, `src/plugins/aoke/scanner.rs`).
@@ -47,7 +47,7 @@ Once `docs/protocol.md` has real values, ask an agent to:
 **Suggested prompt template:**
 
 ```
-The AOKE desk BLE protocol is documented in docs/protocol.md.
+The AOKE desk BLE protocol is documented in docs/protocol/aoke/README.md.
 Please update src/plugins/aoke/frames.rs to:
 1. Add a `<CommandName>` variant to `CommandId`.
 2. Add a `Frame::new_<command_name>(...)` constructor.
@@ -62,8 +62,8 @@ Keep the XOR checksum logic and the existing test structure intact.
 **When to use an agent:**  
 After implementing a new command, ask an agent to:
 
-- Update `docs/protocol.md` with the confirmed byte map.
-- Update `docs/reverse_engineering.md` with any new workflow steps.
+- Update `docs/protocol/aoke/README.md` with the confirmed byte map.
+- Update `docs/protocol/methodology.md` with any new workflow steps.
 - Regenerate the CLI usage section in `README.md` from `clap` help output.
 
 ---
@@ -80,7 +80,7 @@ height, presets) that validate protocol hypotheses and expected notifications.
 
 | Do | Avoid |
 |----|-------|
-| Provide the relevant section of `docs/protocol.md` | Asking agents to guess frame formats |
+| Provide the relevant section of `docs/protocol/aoke/README.md` | Asking agents to guess frame formats |
 | Share the actual hex bytes from Wireshark | Pasting hundreds of lines of CSV |
 | Ask for one command type at a time | Asking for the entire CLI in one go |
 | Request unit tests alongside new code | Skipping tests for protocol logic |

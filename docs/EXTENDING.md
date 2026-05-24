@@ -198,11 +198,11 @@ deskup scan        # your scanner should appear when the desk is nearby
 If you don't yet know the byte format, follow the existing workflow:
 
 1. Capture HCI snoop logs from the vendor mobile app — see
-   [reverse_engineering.md](./reverse_engineering.md).
-2. Annotate captures and propose hypotheses — `docs/capture2_findings.md` and
-   `docs/next_capture_plan.md` show the format.
+   [protocol/methodology.md](./protocol/methodology.md).
+2. Annotate captures and propose hypotheses — `docs/protocol/aoke/captures/2026-04-06-session-2-findings.md` and
+   `docs/protocol/aoke/captures/next-session-plan.md` show the format.
 3. Document the protocol once stabilised, mirroring the structure of
-   [protocol.md](./protocol.md) and [protocol_quickref.md](./protocol_quickref.md).
+   [protocol/aoke/README.md](./protocol/aoke/README.md) and [protocol/aoke/quickref.md](./protocol/aoke/quickref.md).
 4. Implement the protocol module with unit tests *before* wiring the handler —
    pure encoding/decoding is easy to test without hardware.
 

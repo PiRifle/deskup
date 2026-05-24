@@ -113,7 +113,7 @@ wireshark "captures/${SESSION}.log"
 Use the CSV export from Wireshark to:
 1. Separate write and notify packets.
 2. Compare payload bytes across repeated actions.
-3. Document confirmed command fields and UUIDs in `docs/protocol.md`.
+3. Document confirmed command fields and UUIDs in `docs/protocol/aoke/README.md`.
 
 ---
 
