@@ -29,7 +29,7 @@ Replace `AA:BB:CC:DD:EE:FF` with the desk's actual MAC address.
 5. Sort by **Time** to see the chronological command sequence.
 6. For each distinct action you performed with the companion app, identify
    the corresponding Write packet(s).
-7. Note the handle and value for each packet in `docs/protocol.md`.
+7. Note the handle and value for each packet in `docs/protocol/aoke/README.md`.
 
 ## Exporting ATT packets as CSV
 
@@ -37,7 +37,7 @@ Replace `AA:BB:CC:DD:EE:FF` with the desk's actual MAC address.
 2. **File → Export Packet Dissections → As CSV…**
 3. Select **Packet details**: *All expanded*, then save to
    `captures/<session>_att.csv`.
-4. Use the CSV to map command payloads and record findings in `docs/protocol.md`.
+4. Use the CSV to map command payloads and record findings in `docs/protocol/aoke/README.md`.
 
 ## Key GATT attributes to look for
 

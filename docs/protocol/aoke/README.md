@@ -355,5 +355,5 @@ fn parse_height_notification(data: &[u8]) -> Option<f32> {
 - Protocol findings: 20 (18 confirmed, 2 medium confidence)
 
 For detailed analysis and action mapping, see:
-- `docs/reverse_engineering.md` - RE methodology
+- `../methodology.md` - RE methodology
 - Session analysis reports in `.copilot/session-state/` - Detailed findings

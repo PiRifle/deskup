@@ -222,4 +222,4 @@ sequenceDiagram
 - New to the codebase? Start with [`components/README.md`](./components/README.md).
 - Adding a new desk? Read [EXTENDING.md](./EXTENDING.md).
 - Cutting a release? Read [MAINTAINING.md](./MAINTAINING.md) and [RELEASE.md](./RELEASE.md).
-- Protocol details? See [protocol.md](./protocol.md) and [protocol_quickref.md](./protocol_quickref.md).
+- Protocol details? See [protocol/aoke/README.md](./protocol/aoke/README.md) and [protocol/aoke/quickref.md](./protocol/aoke/quickref.md).

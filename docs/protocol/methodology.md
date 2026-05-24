@@ -11,7 +11,7 @@ desk's Bluetooth Low Energy protocol using the tools in this repository.
 graph TD
     A["Android phone<br/>companion app"] -->|Bluetooth HCI<br/>snoop log| B["ADB pull"]
     B -->|captures/*.log| C["Wireshark<br/>packet analyzer"]
-    C -->|ATT packet CSV| D["docs/protocol.md"]
+    C -->|ATT packet CSV| D["docs/protocol/&lt;vendor&gt;/README.md"]
     D -->|Implementation| E["src/protocol/frames.rs"]
 ```
 
@@ -92,7 +92,7 @@ Use the CSV exported from Wireshark to:
 - Extract payload bytes.
 - Correlate payload values with known heights.
 - Identify the checksum algorithm.
-- Record confirmed values directly in `docs/protocol.md`.
+- Record confirmed values directly in `docs/protocol/<vendor>/README.md`.
 
 ---
 
@@ -104,7 +104,7 @@ Once the protocol is understood:
 2. Update frame constants in `src/protocol/frames.rs` (`FRAME_START`, `CommandId` values).
 3. Fix the frame encoding/decoding logic (`encode` / `decode` methods).
 4. Implement height notification parsing in `src/command/status.rs`.
-5. Document findings in `docs/protocol.md`.
+5. Document findings in `docs/protocol/<vendor>/README.md`.
 
 ---
 

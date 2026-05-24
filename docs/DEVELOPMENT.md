@@ -8,7 +8,7 @@ This document focuses on developing and releasing the CLI itself.
 - [Component reference](./components/README.md) — one page per component.
 - [Extending deskup](./EXTENDING.md) — add a new desk plugin.
 - [Maintaining deskup](./MAINTAINING.md) — deps, CI, releases, security.
-- [Protocol internals](./protocol.md) and [reverse engineering](./reverse_engineering.md).
+- [Protocol internals](./protocol/aoke/README.md) and [reverse-engineering methodology](./protocol/methodology.md).
 
 ---
 
@@ -33,8 +33,13 @@ deskup/
 │   ├── ci.yml                  # fmt + clippy + test + build
 │   └── release.yml             # multi-platform tagged releases + checksum assets
 ├── docs/
-│   ├── protocol.md
-│   ├── reverse_engineering.md
+│   ├── protocol/
+│   │   ├── README.md
+│   │   ├── methodology.md
+│   │   └── aoke/
+│   │       ├── README.md       # canonical AOKE protocol spec
+│   │       ├── quickref.md
+│   │       └── captures/       # dated capture-session findings
 │   └── RELEASE.md
 └── Cargo.toml
 ```
