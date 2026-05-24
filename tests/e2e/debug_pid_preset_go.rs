@@ -49,6 +49,7 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
 
     let mut save_command = Command::new(env!("CARGO_BIN_EXE_deskup"));
     save_command.args(["preset", "save", "sit", "98"]);
+    save_command.env("DESKUP_ENABLE_DEBUG_DEVICES", "1");
     for (key, value) in &env_overrides {
         save_command.env(key, value);
     }
@@ -68,6 +69,7 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
     let mut command = Command::new(env!("CARGO_BIN_EXE_deskup"));
     command.args([
         "-v",
+        "--enable-debug-devices",
         "--device",
         "debug-virtual-device",
         "preset",

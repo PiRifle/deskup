@@ -208,7 +208,62 @@ If you don't yet know the byte format, follow the existing workflow:
 
 ---
 
-## 5. Don'ts
+## 5. Opt-in plugin gate
+
+Some plugins should not be visible during normal use — synthetic/virtual
+devices used only for tests, work-in-progress reverse-engineering plugins, or
+plugins that talk to noisy hardware you don't want surfacing in `deskup scan`.
+Mark them as opt-in by overriding one method on `ScannerPlugin`:
+
+```rust
+impl ScannerPlugin for MyDebugScanner {
+    // …
+
+    fn requires_explicit_opt_in(&self) -> bool {
+        true
+    }
+}
+```
+
+Effects of returning `true`:
+
+- The scanner is **hidden** from `deskup scan` and from name-based
+  `--device <name>` resolution unless the process gate is on.
+- Saved bindings (`~/.config/deskup/config.toml`) that point at this
+  plugin's transport will be **refused** at connect time with an actionable
+  error.
+- Attempting `--device <name>` for a name that *would* match a hidden scanner
+  returns:
+  > `Device name '…' matches the disabled '<display name>' plugin.
+  > Pass --enable-debug-devices (or set DESKUP_ENABLE_DEBUG_DEVICES=1) to use it.`
+
+End users (and the e2e tests) enable the gate via either:
+
+```bash
+deskup --enable-debug-devices <subcommand> …
+# or
+DESKUP_ENABLE_DEBUG_DEVICES=1 deskup <subcommand> …
+```
+
+The flag is declared globally on the root `Cli` and `main()` calls
+`core::set_debug_devices_enabled(true)` exactly once before dispatching to a
+sub-command. The accepted env-var values are `1`, `true`, `TRUE`, `yes`,
+`YES`; anything else is treated as `false`.
+
+The reference implementation is
+[`src/plugins/debug/scanners/debug_scanner.rs`](../src/plugins/debug/scanners/debug_scanner.rs).
+For the registry-side mechanics see
+[`docs/components/core-registry.md`](./components/core-registry.md).
+
+> **Naming convention**: the CLI flag is `--enable-debug-devices` because the
+> only opt-in scanner today is the synthetic debug one. If you add a second
+> opt-in plugin with a different rationale, raise the naming on the PR — we
+> may want a more general flag (e.g. `--enable-experimental-plugins`) before
+> shipping.
+
+---
+
+## 6. Don'ts
 
 - **Don't** call `btleplug`, `dbus`, or any transport API from
   `src/commands/` or `src/core/` outside the existing transport layer.
@@ -221,7 +276,7 @@ If you don't yet know the byte format, follow the existing workflow:
 
 ---
 
-## 6. Checklist for a new-desk PR
+## 7. Checklist for a new-desk PR
 
 - [ ] New folder under `src/plugins/<vendor>/` with the required layout.
 - [ ] Unique, stable protocol ID string.

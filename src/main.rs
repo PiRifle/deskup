@@ -17,7 +17,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 use log::info;
 
-use crate::core::{Config, DeskConnectionTarget};
+use crate::core::{set_debug_devices_enabled, Config, DeskConnectionTarget};
 
 // ---------------------------------------------------------------------------
 // CLI definition
@@ -33,8 +33,13 @@ struct Cli {
     device: Option<String>,
 
     /// Verbose logging (-v, -vv, …)
-    #[arg(short, long, action = clap::ArgAction::Count)]
+    #[arg(short, long, action = clap::ArgAction::Count, global = true)]
     verbose: u8,
+
+    /// Enable synthetic/debug device plugins (off by default).
+    /// Also honoured via env var `DESKUP_ENABLE_DEBUG_DEVICES=1`.
+    #[arg(long, global = true)]
+    enable_debug_devices: bool,
 
     #[command(subcommand)]
     command: Commands,
@@ -124,6 +129,11 @@ async fn main() -> Result<()> {
         _ => "debug",
     };
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or(log_level)).init();
+
+    let env_opt_in = std::env::var("DESKUP_ENABLE_DEBUG_DEVICES")
+        .map(|v| matches!(v.as_str(), "1" | "true" | "TRUE" | "yes" | "YES"))
+        .unwrap_or(false);
+    set_debug_devices_enabled(cli.enable_debug_devices || env_opt_in);
 
     // Resolve command connection target:
     // CLI --device (name filter) > persisted scanner/protocol binding.

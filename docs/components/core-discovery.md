@@ -54,3 +54,11 @@ Timeouts and retry counts are tuned in constants at the top of each module
 - The CCCD UUID (`0000…2902`) is handled here, not in plugins.
 - Validation is parallel-bounded; very large adapter advertisement streams
   won't fan out indefinitely.
+- **Hot-path caching**: `RealtimeDeskScanner` builds a private `ScannerIndex`
+  once in `new()` — it owns `Arc<Vec<Box<dyn ScannerPlugin>>>` and an
+  `Arc<HashMap<scanner_id, ProtocolMeta>>`. The scan tick and every spawned
+  validation task clone the `Arc`s instead of rebuilding scanner/protocol
+  state per peripheral. Net effect: O(1) allocations per poll instead of
+  O(N peripherals · M scanners).
+- `binding_from_claim` is a HashMap lookup against the cached index, not a
+  per-call protocol re-instantiation.

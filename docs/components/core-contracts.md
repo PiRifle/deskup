@@ -36,6 +36,10 @@ rarely; every change is a breaking change for every plugin.**
 - `handshake_match(metadata)` — slow post-connect validation.
 - `discovered_out_of_band()` / `endpoint_hint()` / `device_name_hint()` — for
   transports without classic adapter scan.
+- `requires_explicit_opt_in() -> bool` (default `false`) — when `true`, the
+  scanner is hidden from enumeration and connection unless the process gate is
+  on (see [`core::registry`](./core-registry.md)). Used by the synthetic debug
+  plugin so it never surfaces in normal runs.
 
 ### `DeskProtocol`
 - Pure byte encoding/decoding: `encode_set_height`, `encode_stop`,

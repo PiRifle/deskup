@@ -56,6 +56,14 @@ pub trait ScannerPlugin: Send + Sync {
         false
     }
 
+    /// Whether this scanner must be explicitly opted into (e.g. synthetic
+    /// debug devices used for plugin-path verification). When `true`, the
+    /// scanner is hidden from every registry enumeration unless the runtime
+    /// gate is flipped on (`--enable-debug-devices` / `DESKUP_ENABLE_DEBUG_DEVICES=1`).
+    fn requires_explicit_opt_in(&self) -> bool {
+        false
+    }
+
     /// Optional endpoint hint for transports without discoverable addresses.
     fn endpoint_hint(&self) -> Option<&'static str> {
         None

@@ -42,6 +42,10 @@ impl ScannerPlugin for DebugBluetoothScanner {
         true
     }
 
+    fn requires_explicit_opt_in(&self) -> bool {
+        true
+    }
+
     fn endpoint_hint(&self) -> Option<&'static str> {
         Some(DEBUG_VIRTUAL_ENDPOINT)
     }
