@@ -47,23 +47,23 @@ fn preset_go_debug_binding_completes_with_pid_simulation() {
     let (app_dir, env_overrides) = test_data_layout(&root);
     fs::create_dir_all(&app_dir).expect("failed to create test data dir");
 
-        let mut save_command = Command::new(env!("CARGO_BIN_EXE_deskup"));
-        save_command.args(["preset", "save", "sit", "98"]);
-        for (key, value) in &env_overrides {
-                save_command.env(key, value);
-        }
+    let mut save_command = Command::new(env!("CARGO_BIN_EXE_deskup"));
+    save_command.args(["preset", "save", "sit", "98"]);
+    for (key, value) in &env_overrides {
+        save_command.env(key, value);
+    }
 
-        let save_output = save_command
-                .output()
-                .expect("failed to run deskup preset save sit 98");
-        let save_stdout = String::from_utf8_lossy(&save_output.stdout);
-        let save_stderr = String::from_utf8_lossy(&save_output.stderr);
-        assert!(
-                save_output.status.success(),
-                "preset save failed\nstdout:\n{}\nstderr:\n{}",
-                save_stdout,
-                save_stderr
-        );
+    let save_output = save_command
+        .output()
+        .expect("failed to run deskup preset save sit 98");
+    let save_stdout = String::from_utf8_lossy(&save_output.stdout);
+    let save_stderr = String::from_utf8_lossy(&save_output.stderr);
+    assert!(
+        save_output.status.success(),
+        "preset save failed\nstdout:\n{}\nstderr:\n{}",
+        save_stdout,
+        save_stderr
+    );
 
     let mut command = Command::new(env!("CARGO_BIN_EXE_deskup"));
     command.args([
