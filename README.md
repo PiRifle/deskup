@@ -162,6 +162,16 @@ See [SECURITY.md](./SECURITY.md) for security policies and incident reporting.
 
 This project is licensed under the [MIT License](./LICENSE).
 
+## Legal notice
+
+This is an independent third-party project and is **not affiliated with,
+endorsed by, or sponsored by AOKE** or any other desk manufacturer. All
+trademarks are the property of their respective owners. Protocol details
+were obtained through clean-room observation of publicly broadcast
+Bluetooth Low Energy traffic, for the sole purpose of interoperability,
+as permitted by Articles 5(3) and 6 of EU Directive 2009/24/EC. See
+[NOTICE.md](./NOTICE.md) for the full statement.
+
 ## Contributing
 
 Contributions are welcome! Whether you're reverse-engineering a new desk protocol, improving the plugin system, or fixing bugs — start with [CONTRIBUTING.md](./CONTRIBUTING.md) and [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md). All participants are expected to follow the [Code of Conduct](./CODE_OF_CONDUCT.md).
