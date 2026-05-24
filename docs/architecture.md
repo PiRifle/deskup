@@ -1,7 +1,11 @@
 # deskup architecture (C4)
 
-This document describes the deskup runtime using the [C4 model](https://c4model.com/).
-Diagrams are written in Mermaid and render natively on GitHub.
+This document describes the deskup runtime using the [C4 model](https://c4model.com/)
+levels (Context → Container → Component). Diagrams are rendered with Mermaid
+[`flowchart`](https://mermaid.js.org/syntax/flowchart.html) and
+[`sequenceDiagram`](https://mermaid.js.org/syntax/sequenceDiagram.html) syntax
+so they render reliably on GitHub
+([reference](https://docs.github.com/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams#creating-mermaid-diagrams)).
 
 The system is organised in four layers:
 
@@ -24,21 +28,24 @@ the extension workflow see [EXTENDING.md](./EXTENDING.md). For maintenance see
 Who uses deskup and what does it talk to?
 
 ```mermaid
-C4Context
-    title System Context — deskup
+flowchart LR
+    user(["👤 Desk owner<br/><i>runs commands in a terminal</i>"])
+    deskup["<b>deskup CLI</b><br/><i>Cross-platform Rust CLI<br/>for Bluetooth standing desks</i>"]
+    desk["🪑 Standing desk<br/><i>Bluetooth-enabled<br/>(e.g. AOKE)</i>"]
+    os["OS Bluetooth stack<br/><i>BlueZ / CoreBluetooth / WinRT</i>"]
+    config[("User data directory<br/><i>XDG / AppSupport / AppData</i>")]
 
-    Person(user, "Desk owner", "Wants to control desk height from the terminal or scripts")
+    user -->|shell| deskup
+    deskup -->|btleplug: scan / connect / GATT| os
+    os -->|Bluetooth LE| desk
+    deskup -->|read & write JSON| config
 
-    System(deskup, "deskup CLI", "Cross-platform Rust CLI for controlling Bluetooth standing desks")
-
-    System_Ext(desk, "Standing desk", "Bluetooth-enabled height-adjustable desk (e.g. AOKE)")
-    System_Ext(os_ble, "OS Bluetooth stack", "BlueZ (Linux) / CoreBluetooth (macOS) / WinRT (Windows)")
-    SystemDb_Ext(config_dir, "User data directory", "Platform-specific (XDG / AppSupport / AppData)")
-
-    Rel(user, deskup, "Runs commands", "shell")
-    Rel(deskup, os_ble, "Scans / connects / writes / subscribes", "btleplug")
-    Rel(os_ble, desk, "BLE GATT", "Bluetooth LE")
-    Rel(deskup, config_dir, "Reads & writes config + presets", "JSON files")
+    classDef system fill:#1168bd,stroke:#0b4884,color:#fff
+    classDef external fill:#999,stroke:#666,color:#fff
+    classDef store fill:#438dd5,stroke:#2e5f8e,color:#fff
+    class deskup system
+    class desk,os external
+    class config store
 ```
 
 ---
@@ -50,27 +57,32 @@ plugin registry is the seam between the transport-agnostic core and the
 vendor-specific plugins.
 
 ```mermaid
-C4Container
-    title Container — deskup process
+flowchart TB
+    user(["👤 Desk owner"])
 
-    Person(user, "Desk owner")
+    subgraph process["deskup CLI process"]
+        cli["<b>CLI frontend</b><br/><i>Rust + clap</i><br/>parses args, dispatches commands"]
+        core["<b>Runtime core</b><br/><i>Rust async (tokio)</i><br/>discovery, sessions,<br/>transports, persistence"]
+        plugins["<b>Plugin layer</b><br/><i>Rust trait objects</i><br/>vendor scanners,<br/>protocols, handlers"]
+        config[("<b>Config & presets</b><br/><i>JSON on disk</i>")]
+    end
 
-    System_Boundary(deskup, "deskup CLI process") {
-        Container(cli, "CLI frontend", "Rust + clap", "Parses args, dispatches commands")
-        Container(core, "Runtime core", "Rust async (tokio)", "Discovery, sessions, transports, persistence")
-        Container(plugins, "Plugin layer", "Rust trait objects", "Vendor scanners, protocols, handlers")
-        ContainerDb(config, "Config & presets", "JSON on disk", "~/.local/share/deskup/*.json (or platform equiv.)")
-    }
+    os["OS Bluetooth stack"]
+    desk["🪑 Standing desk"]
 
-    System_Ext(os_ble, "OS Bluetooth stack")
-    System_Ext(desk, "Standing desk")
+    user -->|shell| cli
+    cli -->|DeskConnectionTarget,<br/>height/preset intents| core
+    core -->|PluginRegistry lookup| plugins
+    core -->|load / save| config
+    core -->|btleplug| os
+    os -->|BLE GATT| desk
 
-    Rel(user, cli, "Runs", "shell")
-    Rel(cli, core, "DeskConnectionTarget, height/preset intents")
-    Rel(core, plugins, "Looks up scanner / protocol / handler", "PluginRegistry")
-    Rel(core, config, "Load / save")
-    Rel(core, os_ble, "Scan / connect / GATT I/O", "btleplug")
-    Rel(os_ble, desk, "BLE GATT", "Bluetooth LE")
+    classDef container fill:#1168bd,stroke:#0b4884,color:#fff
+    classDef external fill:#999,stroke:#666,color:#fff
+    classDef store fill:#438dd5,stroke:#2e5f8e,color:#fff
+    class cli,core,plugins container
+    class os,desk external
+    class config store
 ```
 
 ---
@@ -81,54 +93,60 @@ This is the most useful view for contributors. It maps directly to
 `src/core/*` and `src/plugins/*`.
 
 ```mermaid
-C4Component
-    title Component — runtime core + plugins
+flowchart TB
+    subgraph cli_box["CLI frontend — src/commands"]
+        cmd_scan["scan<br/><i>interactive picker</i>"]
+        cmd_height["height<br/><i>set absolute height</i>"]
+        cmd_preset["preset<br/><i>save / go / list / delete</i>"]
+        cmd_status["status<br/><i>read current height</i>"]
+    end
 
-    Container_Boundary(cli, "CLI frontend (src/commands)") {
-        Component(cmd_scan,    "scan",    "Rust",         "Interactive TUI device picker (ratatui)")
-        Component(cmd_height,  "height",  "Rust",         "Set absolute height")
-        Component(cmd_preset,  "preset",  "Rust",         "save / go / list / delete")
-        Component(cmd_status,  "status",  "Rust",         "Read current height")
-    }
+    subgraph core_box["Runtime core — src/core"]
+        contracts["contracts<br/><i>traits</i>"]
+        registry["registry<br/><i>factory tables</i>"]
+        model["model<br/><i>value types</i>"]
+        discovery["discovery<br/><i>scan + validate</i>"]
+        session["session<br/><i>DeskService facade</i>"]
+        transports["transports<br/><i>BLE + virtual</i>"]
+        support["support<br/><i>Config + PresetConfig</i>"]
+    end
 
-    Container_Boundary(core, "Runtime core (src/core)") {
-        Component(contracts,  "contracts",  "traits",  "ScannerPlugin / DeskProtocol / DeskTransport / DeskHandler")
-        Component(registry,   "registry",   "Rust",    "Factory tables keyed by protocol ID")
-        Component(model,      "model",      "Rust",    "ScanDevice, DeviceBinding, ScannerClaim")
-        Component(discovery,  "discovery",  "async",   "scanner_service + peripheral_service + validation")
-        Component(session,    "session",    "async",   "DeskService — high-level facade")
-        Component(transports, "transports", "async",   "BleDeskTransport, VirtualDeskTransport")
-        Component(support,    "support",    "Rust",    "Config + PresetConfig + name utilities")
-    }
+    subgraph plugin_box["Plugin layer — src/plugins"]
+        p_aoke["aoke<br/><i>AOKE BLE desks</i>"]
+        p_debug["debug<br/><i>virtual e2e desk</i>"]
+        p_tmpl["_template<br/><i>skeleton, skipped</i>"]
+    end
 
-    Container_Boundary(plugins, "Plugin layer (src/plugins)") {
-        Component(p_aoke,  "aoke",  "plugin",  "AOKE scanner + protocol + handler")
-        Component(p_debug, "debug", "plugin",  "Virtual desk for e2e tests")
-        Component(p_tmpl,  "_template", "skeleton", "Starting point for new vendors (skipped by build.rs)")
-    }
+    buildrs["build.rs<br/><i>compile-time codegen</i>"]
+    btleplug["btleplug<br/><i>cross-platform BLE</i>"]
 
-    Container_Ext(buildrs, "build.rs", "Auto-generates plugin registration at compile time")
-    System_Ext(btleplug, "btleplug", "Cross-platform BLE crate")
+    cmd_scan --> discovery
+    cmd_scan --> support
+    cmd_height --> session
+    cmd_preset --> support
+    cmd_preset --> session
+    cmd_status --> session
 
-    Rel(cmd_scan,   discovery,  "scan_for_devices / RealtimeDeskScanner")
-    Rel(cmd_scan,   support,    "save selected DeviceBinding")
-    Rel(cmd_height, session,    "DeskService::set_height")
-    Rel(cmd_preset, support,    "PresetConfig read/write")
-    Rel(cmd_preset, session,    "DeskService::set_height (preset go)")
-    Rel(cmd_status, session,    "DeskService::get_height")
+    session --> registry
+    session --> discovery
+    session --> transports
+    discovery --> registry
+    transports --> contracts
 
-    Rel(session,    registry,   "resolve protocol + handler")
-    Rel(session,    discovery,  "PeripheralService for connect")
-    Rel(session,    transports, "wrap connected peripheral")
-    Rel(discovery,  registry,   "iterate registered scanners")
-    Rel(transports, contracts,  "implements DeskTransport")
+    p_aoke -->|register| registry
+    p_debug -->|register| registry
+    buildrs -.->|generates<br/>register_generated_plugins| plugin_box
 
-    Rel(p_aoke,  registry, "register() — scanner/protocol/handler factories")
-    Rel(p_debug, registry, "register() — virtual factories")
-    Rel(buildrs, plugins,  "discovers vendor folders, emits register_generated_plugins()")
+    transports --> btleplug
+    discovery --> btleplug
 
-    Rel(transports, btleplug, "GATT write + notifications")
-    Rel(discovery,  btleplug, "Central scan + connect")
+    classDef component fill:#85bbf0,stroke:#5d82a8,color:#000
+    classDef plugin fill:#f4c87b,stroke:#a8884a,color:#000
+    classDef external fill:#999,stroke:#666,color:#fff
+    class cmd_scan,cmd_height,cmd_preset,cmd_status component
+    class contracts,registry,model,discovery,session,transports,support component
+    class p_aoke,p_debug,p_tmpl plugin
+    class buildrs,btleplug external
 ```
 
 ---
