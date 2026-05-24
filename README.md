@@ -61,6 +61,16 @@ Get current desk position:
 deskup position
 ```
 
+### Global flags
+
+| Flag | Env var | What it does |
+| --- | --- | --- |
+| `--verbose` | — | Increases log verbosity for any sub-command. |
+| `--enable-debug-devices` | `DESKUP_ENABLE_DEBUG_DEVICES=1` | Unlocks plugins marked opt-in (currently just the synthetic `debug` desk used for tests). Must come before *or* after the sub-command. |
+| `--device <id-or-name>` | — | Overrides the saved default device for a single invocation. |
+
+Both flags are global — `deskup status --verbose` and `deskup --verbose status` are equivalent.
+
 ## Architecture
 
 For an end-to-end overview with C4 diagrams (System Context, Container, Component) and request flows, see [`docs/architecture.md`](./docs/architecture.md). Every module has a one-page reference in [`docs/components/`](./docs/components/README.md).
