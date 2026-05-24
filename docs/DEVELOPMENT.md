@@ -44,11 +44,19 @@ deskup/
 ## Local development workflow
 
 ```bash
-cargo fmt -- --check
-cargo clippy -- -D warnings
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
 cargo test
 cargo build
 ```
+
+Enable repository-managed git hooks once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+After setup, `git push` automatically runs the same lint checks as CI.
 
 Linux requirements for BLE builds:
 

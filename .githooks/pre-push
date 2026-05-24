@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+set -eu
+
+echo "[pre-push] Running formatting check..."
+cargo fmt --all -- --check
+
+echo "[pre-push] Running clippy..."
+cargo clippy --all-targets --locked -- -D warnings
+
+echo "[pre-push] Lint checks passed."
