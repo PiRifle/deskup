@@ -71,7 +71,7 @@ jobs:
 
       - name: Install cross (Linux cross-compile)
         if: matrix.use_cross == true
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.85.5
         with:
           tool: cross
 
